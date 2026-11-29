@@ -12,7 +12,7 @@
 <link rel="preload" as="image" href="assets/game-bg.jpg?v=20261128e">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/Galmuri11-Bold.woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css?v=20261129c">
-<link rel="stylesheet" href="css/start.css?v=20261129f">
+<link rel="stylesheet" href="css/start.css?v=20261129g">
 <link rel="stylesheet" href="css/clearwin.css?v=20261128e">
 </head>
 <body>
@@ -126,6 +126,8 @@
   </button>
   <div class="ss-foot" id="ssFoot"></div>
 </div>
+<!-- 스테이지 선택 → 게임 진입 때 잠깐 화면을 덮는 짙은 숲 막 (구역 전환과 같은 톤) -->
+<div id="ssVeil" aria-hidden="true"></div>
 
 <script src="js/data.js?v=20261128xh"></script>
 <script src="js/model.js?v=20261128xf"></script>
@@ -137,6 +139,6 @@
 <script src="js/clearwin.js?v=20261128e"></script>
 <script src="js/controller.js?v=20261129c"></script>
 <script src="js/start.js?v=20261128j"></script>
-<script src="js/stageselect.js?v=20261129f"></script>
+<script src="js/stageselect.js?v=20261129g"></script>
 </body>
 </html>

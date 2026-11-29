@@ -30,11 +30,13 @@
   var pages=document.getElementById("ssPages");
   var prog=document.getElementById("ssProg");
   var foot=document.getElementById("ssFoot");
+  var veil=document.getElementById("ssVeil");   /* 게임 진입 때 덮는 짙은 숲 막 */
   var back=document.getElementById("ssBack");
   var navUp=document.getElementById("ssUp");
   var navDown=document.getElementById("ssDown");
   var FOOT_NOTE=foot?foot.textContent:"";
   var open=false, entering=false, footTmr=0, transTmr=0, animating=false;
+  var enterTimers=[];
   var FADE_MS=340;             /* 구역 전환 한 번 = 340ms */
   var origin="title";          /* 어디서 들어왔나 — "title" | "ingame" (인게임 HUD 의 ‹ 목록) */
   var zone=0;                  /* 지금 펼쳐진 구역 — 맨 아래(1~10)가 0, 위로 갈수록 +1 */
@@ -201,6 +203,7 @@
     if(navDown&&navDown.classList) navDown.classList.toggle("off",zone<=0);
   }
   function goZone(to){
+    if(entering) return;
     to=clampZone(to);
     if(to===zone) return;
     var from=zone;
@@ -248,17 +251,47 @@
     el.setAttribute("aria-hidden","true");
     setTimeout(function(){ if(!open) el.classList.add("hidden"); },240);
   }
-  function enterStage(i){
-    if(entering) return;
-    entering=true;
-    closeSelect();
+  /* ---------- 게임 진입 전환 ----------
+     노드를 누르면 ① 그 노드가 살짝 눌렸다 금빛으로 번지고(60ms),
+     ② 짙은 숲(#0d150c) 막(#ssVeil)이 쓱 덮이며 지도가 살짝 커져(1.04) 사라져요(140ms),
+     ③ 막이 다 덮인 순간 지도는 걷고 고른 판을 막 뒤에서 준비해 띄운 뒤(20ms),
+     ④ 막이 걷히며 게임 보드가 드러나요(150ms). 누른 순간부터 약 370ms.
+     구역 전환과 같은 숲 막·톤을 쓰고, 전환 중에는 entering 잠금으로 이중 진입을 막아요.
+     판 준비(startStageNow)는 막이 거의 다 덮인 뒤에 해요 — 판을 그리는 동안 생기는
+     버벅임이 화면에 보이지 않고, 준비가 끝난 바로 그 순간부터 막을 걷어요. */
+  var ENTER_PRESS=60, ENTER_COVER=140, ENTER_HOLD=20, ENTER_LIFT=150;
+  function liftVeil(node){
+    if(veil) veil.classList.remove("on");        /* 막이 걷히며 게임 보드가 드러나요 */
+    enterTimers.push(setTimeout(function(){
+      entering=false; enterTimers=[];
+      if(node) node.classList.remove("hit");
+      if(veil) veil.classList.remove("on");
+    },ENTER_LIFT));
+  }
+  function beginStage(i){
+    open=false;
+    el.classList.remove("open","entering");
+    el.classList.add("hidden");
     /* 고른 스테이지는 아웃트로 없이 바로 시작해요 (js/start.js) */
     if(typeof window.startStageNow==="function"){
       window.startStageNow(i);
     }else{
       G.stageIdx=i; G.mode="play"; loadStage(i); setWarn("");
     }
-    setTimeout(function(){ entering=false; },400);
+  }
+  function enterStage(i,node){
+    if(entering) return;
+    entering=true;
+    el.setAttribute("aria-hidden","true");
+    if(node){ node.classList.remove("hit"); void node.offsetWidth; node.classList.add("hit"); }
+    enterTimers.push(setTimeout(function(){
+      if(veil) veil.classList.add("on");       /* 숲 막이 덮이기 시작 */
+      el.classList.add("entering");            /* 지도는 살짝 커지며 사라져요 */
+    },ENTER_PRESS));
+    enterTimers.push(setTimeout(function(){
+      beginStage(i);                           /* 막 뒤에서 고른 판을 준비 */
+      enterTimers.push(setTimeout(function(){ liftVeil(node); },ENTER_HOLD));
+    },ENTER_PRESS+ENTER_COVER));
   }
   /* ‹ 타이틀 — 타이틀에서 왔으면 그대로 타이틀, 인게임에서 왔으면 숨겨 둔 타이틀 화면을 다시 보여 줘요.
      (게임 판은 HUD 의 돌아가기에서 이미 끝내 두었으니 이어서 하지 않아요) */
@@ -327,14 +360,20 @@
     var i=parseInt(b.getAttribute("data-i"),10);
     if(isNaN(i)) return;
     b.blur();
-    enterStage(i);
+    enterStage(i,b);
   });
-  if(back) back.addEventListener("click",function(){ back.blur(); leaveSelect(); });
+  if(back) back.addEventListener("click",function(){
+    back.blur();
+    if(entering) return;                     /* 진입 전환 중에는 돌아가지 않아요 */
+    leaveSelect();
+  });
   if(navUp) navUp.addEventListener("click",function(){ navUp.blur(); goZone(zone+1); });
   if(navDown) navDown.addEventListener("click",function(){ navDown.blur(); goZone(zone-1); });
 
   document.addEventListener("keydown",function(e){
     if(!open) return;
+    /* 진입 전환 중에는 인게임 키가 새어 들어가지 않게 삼켜요 */
+    if(entering){ e.preventDefault(); e.stopPropagation(); return; }
     if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); leaveSelect(); return; }
     if(e.ctrlKey||e.metaKey||e.altKey) return;
     var k=e.key;
