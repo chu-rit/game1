@@ -49,6 +49,20 @@
     {x:58.9, y:15.75}
   ];
   var BAND=NODE_POS.length;        /* 그림 한 장에 담기는 스테이지 수 */
+  /* 11번~ 구간(홀수 구간 = stage-map-bg2 그림) 전용 좌표 — 새로 그린 두 번째 그림의
+     흙길을 세로로 따라가며 잰 값이에요. 그림은 좌우 반전돼 보이므로 여기 값은 반전 전 기준. */
+  var NODE_POS_B2=[
+    {x:39.9, y:90.0 },
+    {x:40.9, y:81.75},
+    {x:44.8, y:73.5 },
+    {x:36.2, y:65.25},
+    {x:47.4, y:57.0 },
+    {x:37.1, y:48.75},
+    {x:45.0, y:40.5 },
+    {x:50.6, y:32.25},
+    {x:39.0, y:24.0 },
+    {x:47.2, y:15.75}
+  ];
 
   function readCleared(){
     try{
@@ -88,7 +102,8 @@
   /* 스테이지 인덱스 → 지도 위 위치(%)
      위 구간(11번~)은 같은 그림을 좌우 반전해 이어 붙여요 — 흙길이 계속 이어지도록. */
   function nodePos(i,g){
-    var band=Math.floor(i/BAND), slot=i%BAND, p=NODE_POS[slot];
+    var band=Math.floor(i/BAND), slot=i%BAND;
+    var p=((band%2===1?NODE_POS_B2:NODE_POS)[slot])||NODE_POS[slot];
     var flip=(band%2===1);
     var x=flip?(100-p.x):p.x;
     var top=g.worldH-(band+1)*g.bandH;        /* 그 구간의 위쪽 끝 */
