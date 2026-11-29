@@ -414,7 +414,7 @@ function cheeseIdleFrame(cat,idleElapsed){
    8  startle  : 화들짝! (머리 원위치 + 귀 1px 쫑긋·눈 1행 크게, 2px 튕김)
    9  startle  : 작게 한 번 더(jx 반대쪽)
    10 idle     : 복귀
-   주기 7.8초 중 끝 3.06초만 재생, 앞 4.74초는 그냥 서 있어요. cat.id 마다 3초씩 시차를 둬서
+   주기 7.8초 중 끝 2.86초만 재생, 앞 4.94초는 그냥 서 있어요. cat.id 마다 3초씩 시차를 둬서
    한 화면의 구름이들이 같이 꾸벅이지 않게 했어요. 프레임 표 필드: pose · dy · jx · ms */
 var CLOUD_SEQ_PERIOD=7800;
 var CLOUD_IDLE_SEQ=[
