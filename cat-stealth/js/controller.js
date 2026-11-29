@@ -515,6 +515,9 @@ cvEl.addEventListener("pointerdown",function(e){
 });
 $("bUndo").addEventListener("click",function(){ this.blur(); undo(); });
 $("bReset").addEventListener("click",function(){ this.blur(); resetStage(); });
+/* 취소·리셋 나무판도 누르는 동안 .pressed(한 칸 눌러 앉은 모양) — 방향키와 같은 방식 */
+pressFlash($("bUndo"));
+pressFlash($("bReset"));
 /* 스테이지 선택으로 돌아가기 (HUD ‹ 목록)
    진행 중인 턴 연출·출구 연출·타이머·상세 카드·클리어 창을 모두 접고 스테이지 선택 화면을 열어요.
    돌아온 판은 이어서 하는 게 아니라 선택 화면에서 다시 고르는 흐름이라
@@ -568,16 +571,31 @@ function pressAction(){
   setWarn("방향키로 던질 칸을 고르세요","fish");
   clearWarnSoon(1800);
 }
+/* 나무판 버튼 공통 — 손을 대는 순간 .pressed 를 붙였다 뗀다.
+   iOS 사파리는 :active 가 아주 짧게 끝나거나 안 먹는 때가 있어 ‹ 뒤로가기·스타트 버튼과 같은 방식으로 챙긴다. */
+function pressFlash(el){
+  var on=function(){ el.classList.add("pressed"); };
+  var off=function(){ el.classList.remove("pressed"); };
+  el.addEventListener("pointerdown",on);
+  el.addEventListener("pointerup",off);
+  el.addEventListener("pointercancel",off);
+  el.addEventListener("pointerleave",off);
+  el.addEventListener("click",off);
+  el.addEventListener("touchstart",on,{passive:true});
+  el.addEventListener("touchend",off);
+}
 function initDpad(){
   var bs=document.querySelectorAll("#dpad .dk");
   for(var i=0;i<bs.length;i++){
     (function(el){
       var d=parseInt(el.getAttribute("data-dir"),10);
       DPADBTNS.push({el:el,dir:d});
-      el.addEventListener("click",function(){ el.blur(); pressDir(d); });
+      el.addEventListener("click",function(){ el.blur(); el.classList.remove("pressed"); pressDir(d); });
+      pressFlash(el);
     })(bs[i]);
   }
   $("bWait").addEventListener("click",function(){ this.blur(); pressAction(); });
+  pressFlash($("bWait"));
 }
 /* 인벤토리 슬롯 5칸
    - 짧게 터치/클릭: 그 칸의 아이템으로 던지기 모드 토글
@@ -855,7 +873,7 @@ function resize(){
   /* 보드는 #stage 안에서 HUD(위)·조작부(아래) 사이의 가용 상자에 맞춰요.
      가로를 먼저 꽉 채우고, 세로(긴 맵·큰 맵)에 걸리면 min()으로 비례 축소. */
   var availW=st.clientWidth;
-  var chrome=($("warn").offsetHeight||0)+($("stam").offsetHeight||0)+14+6;  /* flex gap 7×2 + 여유 */
+  var chrome=($("warn").offsetHeight||0)+($("stam").offsetHeight||0)+12+6;  /* #stage flex gap 6×2 + 여유 */
   var availH=st.clientHeight-chrome;
   if(availW<1) availW=1;
   if(availH<1) availH=1;
