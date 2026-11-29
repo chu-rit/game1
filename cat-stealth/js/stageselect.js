@@ -35,8 +35,8 @@
   var navUp=document.getElementById("ssUp");
   var navDown=document.getElementById("ssDown");
   var FOOT_NOTE=foot?foot.textContent:"";
-  var open=false, entering=false, footTmr=0, transTmr=0, animating=false;
-  var enterTimers=[];
+  var open=false, entering=false, leaving=false, footTmr=0, transTmr=0, animating=false;
+  var enterTimers=[], leaveTimers=[];
   var FADE_MS=340;             /* 구역 전환 한 번 = 340ms */
   var origin="title";          /* 어디서 들어왔나 — "title" | "ingame" (인게임 HUD 의 ‹ 목록) */
   var zone=0;                  /* 지금 펼쳐진 구역 — 맨 아래(1~10)가 0, 위로 갈수록 +1 */
@@ -203,7 +203,7 @@
     if(navDown&&navDown.classList) navDown.classList.toggle("off",zone<=0);
   }
   function goZone(to){
-    if(entering) return;
+    if(entering||leaving) return;
     to=clampZone(to);
     if(to===zone) return;
     var from=zone;
@@ -234,6 +234,7 @@
   function openSelect(from){
     if(open||entering) return;
     open=true;
+    if(veil) veil.classList.remove("busy");      /* 전환 막의 탭 잠금은 지도가 뜬 시점에 풀려요 */
     origin=(from==="ingame")?"ingame":"title";
     if(footTmr){ clearTimeout(footTmr); footTmr=0; }
     if(foot) foot.textContent=FOOT_NOTE;
@@ -252,27 +253,32 @@
     setTimeout(function(){ if(!open) el.classList.add("hidden"); },240);
   }
   /* ---------- 게임 진입 전환 ----------
-     노드를 누르면 ① 그 노드가 살짝 눌렸다 금빛으로 번지고(60ms),
-     ② 짙은 숲(#0d150c) 막(#ssVeil)이 쓱 덮이며 지도가 살짝 커져(1.04) 사라져요(140ms),
-     ③ 막이 다 덮인 순간 지도는 걷고 고른 판을 막 뒤에서 준비해 띄운 뒤(20ms),
-     ④ 막이 걷히며 게임 보드가 드러나요(150ms). 누른 순간부터 약 370ms.
+     노드를 누르면 ① 그 노드가 살짝 눌렸다 금빛으로 번지고(110ms),
+     ② 짙은 숲(#0d150c) 막(#ssVeil)이 부드럽게 덮이며 지도가 살짝 커져(1.04) 사라져요(260ms),
+     ③ 막이 다 덮인 순간 지도는 걷고 판이 드러난 뒤(50ms),
+     ④ 막이 걷히며 게임 보드가 나타나요(260ms). 누른 순간부터 약 680ms.
+     급하게 확 바뀌지 않고 묵직하게 넘어가는 호흡이에요 — 시간 값은 여기 한 곳에서만 고쳐요.
      구역 전환과 같은 숲 막·톤을 쓰고, 전환 중에는 entering 잠금으로 이중 진입을 막아요.
-     판 준비(startStageNow)는 막이 거의 다 덮인 뒤에 해요 — 판을 그리는 동안 생기는
-     버벅임이 화면에 보이지 않고, 준비가 끝난 바로 그 순간부터 막을 걷어요. */
-  var ENTER_PRESS=60, ENTER_COVER=140, ENTER_HOLD=20, ENTER_LIFT=150;
+     판 준비(startStageNow)는 막이 반쯤 덮인 뒤(ENTER_PREP) 미리 해 둬요 — 지도(z40)가 아직
+     위를 덮고 있어서 준비 화면은 보이지 않고, 판을 그리는 시간이 전환 길이에 더해지지 않아요.
+     준비가 느린 기기에서는 막이 다 덮인 뒤에 끝나고, 그 다음에 지도를 걷고 막을 걷어요. */
+  var ENTER_PRESS=110, ENTER_PREP=60, ENTER_COVER=260, ENTER_HOLD=50, ENTER_LIFT=260;
   function liftVeil(node){
     if(veil) veil.classList.remove("on");        /* 막이 걷히며 게임 보드가 드러나요 */
     enterTimers.push(setTimeout(function(){
       entering=false; enterTimers=[];
       if(node) node.classList.remove("hit");
-      if(veil) veil.classList.remove("on");
+      if(veil) veil.classList.remove("on","busy");   /* 막이 다 걷힌 뒤에 게임 입력을 열어요 */
     },ENTER_LIFT));
   }
   function beginStage(i){
     open=false;
     el.classList.remove("open","entering");
     el.classList.add("hidden");
-    /* 고른 스테이지는 아웃트로 없이 바로 시작해요 (js/start.js) */
+  }
+  /* 판만 미리 만들어 둬요 — 지도(z40)가 위를 덮고 있는 동안이라 준비 장면은 보이지 않아요.
+     고른 스테이지는 아웃트로 없이 바로 시작해요 (js/start.js) */
+  function prepStage(i){
     if(typeof window.startStageNow==="function"){
       window.startStageNow(i);
     }else{
@@ -280,16 +286,20 @@
     }
   }
   function enterStage(i,node){
-    if(entering) return;
+    if(entering||leaving) return;
     entering=true;
+    if(veil) veil.classList.remove("on","busy");   /* 지난 전환의 막이 남아 있으면 먼저 걷어요 */
     el.setAttribute("aria-hidden","true");
     if(node){ node.classList.remove("hit"); void node.offsetWidth; node.classList.add("hit"); }
     enterTimers.push(setTimeout(function(){
-      if(veil) veil.classList.add("on");       /* 숲 막이 덮이기 시작 */
+      if(veil) veil.classList.add("busy","on"); /* 숲 막이 덮이기 시작 — 막이 덮인 뒤엔 탭을 막아요 */
       el.classList.add("entering");            /* 지도는 살짝 커지며 사라져요 */
     },ENTER_PRESS));
     enterTimers.push(setTimeout(function(){
-      beginStage(i);                           /* 막 뒤에서 고른 판을 준비 */
+      prepStage(i);                            /* 막 뒤에서 고른 판을 미리 준비 */
+    },ENTER_PRESS+ENTER_PREP));
+    enterTimers.push(setTimeout(function(){
+      beginStage(i);                           /* 지도를 걷어 판이 드러나요(막에 가려짐) */
       enterTimers.push(setTimeout(function(){ liftVeil(node); },ENTER_HOLD));
     },ENTER_PRESS+ENTER_COVER));
   }
@@ -364,7 +374,7 @@
   });
   if(back) back.addEventListener("click",function(){
     back.blur();
-    if(entering) return;                     /* 진입 전환 중에는 돌아가지 않아요 */
+    if(entering||leaving) return;            /* 진입·복귀 전환 중에는 돌아가지 않아요 */
     leaveSelect();
   });
   if(navUp) navUp.addEventListener("click",function(){ navUp.blur(); goZone(zone+1); });
@@ -399,6 +409,38 @@
     render();                                     /* 화면 높이가 바뀌면 구역 높이도 다시 */
   });
 
-  /* 시작하기·Enter 가 이 화면을 열도록 js/start.js 가 불러요 */
-  window.openStageSelect=openSelect;
+  /* ---------- 게임 → 스테이지 선택 (‹ 목록 복귀) ----------
+     진입과 대칭인 숲 막 전환이에요. 인게임 HUD 의 ‹ 목록 으로 돌아올 때
+     ① 막이 부드럽게 덮이며 게임 화면(#app)이 살짝 물러나고(220ms),
+     ② 막 뒤에서 #stageSel 을 열어 방금 플레이한 구역·클리어 갱신을 반영한 뒤(60ms),
+     ③ 막이 걷히며(240ms) 스테이지 선택 지도가 나타나요. 누른 순간부터 약 520ms.
+     바로 열지 않고 막 뒤에서 여는 이유 — 지도를 새로 그리는 순간이 화면에 보이지 않아요.
+     복귀 전환 중에는 leaving 잠금으로 ‹ 연타·노드 조기 클릭·구역 넘기기를 모두 막아요. */
+  var LEAVE_COVER=220, LEAVE_HOLD=60, LEAVE_LIFT=240;
+  function returnFromGame(){
+    if(leaving||entering||open) return;
+    leaving=true;
+    var app=document.getElementById("app");
+    if(veil) veil.classList.add("quick","busy","on");   /* quick = 복귀용 조금 짧은 막, busy = 막 덮인 동안 탭 잠금 */
+    if(app) app.classList.add("receding");        /* 게임 화면이 살짝 물러나요 */
+    leaveTimers.push(setTimeout(function(){
+      openSelect("ingame");                       /* 막에 가려진 뒤에 지도를 열어요 */
+      leaveTimers.push(setTimeout(function(){
+        if(veil) veil.classList.remove("on");      /* 막이 걷히며 지도가 드러나요 */
+        leaveTimers.push(setTimeout(function(){
+          leaveTimers=[];
+          leaving=false;
+          if(veil) veil.classList.remove("quick");
+          if(app) app.classList.remove("receding");
+        },LEAVE_LIFT));
+      },LEAVE_HOLD));
+    },LEAVE_COVER));
+  }
+
+  /* 시작하기·Enter 가 이 화면을 열도록 js/start.js 가 불러요.
+     인게임에서 오는 openStageSelect("ingame") 은 숲 막 복귀 전환을 거쳐요. */
+  window.openStageSelect=function(from){
+    if(from==="ingame"){ returnFromGame(); return; }
+    openSelect(from);
+  };
 })();
