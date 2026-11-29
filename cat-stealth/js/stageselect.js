@@ -3,14 +3,16 @@
    시작하기(또는 Enter) → 타이틀 수풀 아웃트로 → 이 화면 → 길 위 숫자 노드 탭 → 바로 게임
    ‹ 타이틀(또는 Esc) → 타이틀 화면으로 돌아가요. 인게임 HUD 의 ‹ 목록 은 openStageSelect("ingame") 로 열려요.
 
-   배경은 이 화면 전용 숲길 그림(assets/stage-map-bg.png) 한 장이에요. 화면 아래에서 시작해
-   위로 S자로 굽이치는 흙길이 그림 안에 이미 그려져 있고, 길은 위 가장자리 밖으로 이어져요.
+   배경은 이 화면 전용 숲길 그림 한 장이에요. 화면 아래에서 시작해 위로 S자로 굽이치는
+   흙길이 그림 안에 이미 그려져 있고, 길은 위 가장자리 밖으로 이어져요.
    노드·이름표는 DOM 이라 터치·키보드 포커스·Galmuri 폰트가 그대로 살아 있고,
    좌표(NODE_POS)는 그림 기준 % 라서 배경과 1:1 로 맞물려요.
 
-   지도 높이 = 맵 영역 높이 × 구간 수. 그림 한 장이 스테이지 10개를 담으므로
-   STAGES.length 가 10 이하면 한 화면(스크롤 없음), 넘으면 그림을 한 화면 높이씩 위로
-   이어 붙여(홀수 구간은 좌우 반전) 세로 스크롤 지도가 돼요. 1번이 맨 아래, 위로 갈수록 다음 스테이지.
+   지도는 스크롤이 아니라 **페이지**예요. 스테이지 10개(그림 한 장)가 한 구역이고,
+   11번부터는 다음 구역 — 한 번에 한 구역만 화면을 꽉 채우고, 구역 사이는
+   세로 슬라이드(+미세 페이드)로 넘어가요. 1번이 맨 아래, 위로 갈수록 다음 스테이지.
+   넘기는 방법은 두 가지 — 위/아래로 쓸어넘기기(끌면 손끝을 따라와요)와
+   오른쪽 가장자리의 작은 나무 화살표 버튼(지금 갈 수 있는 방향만 보여요).
 
    해금 규칙: 클리어한 스테이지는 언제나 열리고,
               아직 클리어하지 않은 스테이지는 앞번호부터 3개까지만 열려요.
@@ -23,15 +25,16 @@
   if(typeof EDITOR_PLAYTEST!=="undefined"&&EDITOR_PLAYTEST){ el.classList.add("hidden"); return; }
 
   var map=document.getElementById("ssMap");
-  var world=document.getElementById("ssWorld");
-  var bands=document.getElementById("ssBands");
-  var nodes=document.getElementById("ssNodes");
+  var pages=document.getElementById("ssPages");
   var prog=document.getElementById("ssProg");
   var foot=document.getElementById("ssFoot");
   var back=document.getElementById("ssBack");
+  var navUp=document.getElementById("ssUp");
+  var navDown=document.getElementById("ssDown");
   var FOOT_NOTE=foot?foot.textContent:"";
-  var open=false, entering=false, footTmr=0;
+  var open=false, entering=false, footTmr=0, slideTmr=0;
   var origin="title";          /* 어디서 들어왔나 — "title" | "ingame" (인게임 HUD 의 ‹ 목록) */
+  var zone=0;                  /* 지금 펼쳐진 구역 — 맨 아래(1~10)가 0, 위로 갈수록 +1 */
 
   /* 그림 한 장(stage-map-bg.png) 위 흙길 좌표 — 그림 기준 %.
      1번이 아래 입구, 10번이 위 숲길 끝. 순서대로 이으면 낮은 곳에서 숲 위쪽으로
@@ -79,73 +82,114 @@
   }
 
   /* ---------- 지도 기하 ----------
-     한 구간(그림 한 장) = 맵 영역 높이. 10개 이하면 세계 높이도 한 화면이라 스크롤이 없어요. */
-  function geom(){
-    var h=(map&&map.clientHeight)||844;
-    var nb=Math.max(1,Math.ceil(STAGES.length/BAND));
-    return {bandH:h, bands:nb, worldH:h*nb};
-  }
-  /* 스테이지 인덱스 → 지도 위 위치(%)
-     위 구간(11번~)은 같은 그림을 좌우 반전해 이어 붙여요 — 흙길이 계속 이어지도록. */
-  function nodePos(i,g){
-    var band=Math.floor(i/BAND), slot=i%BAND, p=NODE_POS[slot];
-    var flip=(band%2===1);
-    var x=flip?(100-p.x):p.x;
-    var top=g.worldH-(band+1)*g.bandH;        /* 그 구간의 위쪽 끝 */
-    var y=top+p.y/100*g.bandH;                /* 지도 위에서부터의 px */
-    return {x:x, y:(y/g.worldH)*100};
-  }
+     한 구역(그림 한 장) = 화면 높이. 구역은 겹치지 않고 한 장씩만 보여요. */
+  function pageH(){ return (map&&map.clientHeight)||844; }
+  function bandCount(){ return Math.max(1,Math.ceil(STAGES.length/BAND)); }
+  function clampZone(b){ return Math.max(0,Math.min(bandCount()-1,b)); }
 
   /* ---------- 노드 ---------- */
   function render(){
-    var g=geom();
-    /* 지도 높이에 맞춰 배지·이름표 크기를 한 단계씩 줄여요(노치 안전영역 포함) */
-    if(map){
-      var mh=map.clientHeight;
-      el.classList.toggle("compact",mh<720&&mh>=640);
-      el.classList.toggle("tight",mh<640);
-    }
-    /* 배경 그림 — 구간마다 한 장씩, 홀수 구간은 좌우 반전 */
-    if(world) world.style.height=g.worldH+"px";
-    if(bands){
-      var bh="";
-      /* 위 구간부터 그려요 — 지도 위에서부터 쌓이니 마지막 구간이 첫 번째 자식 */
-      for(var b=g.bands-1;b>=0;b--){
-        bh+='<div class="ss-band'+(b%2?" flip b2":"")+'" style="height:'+g.bandH+'px"></div>';
-      }
-      bands.innerHTML=bh;
-    }
+    var h=pageH(), nb=bandCount(), i, b;
+    zone=clampZone(zone);
+    /* 화면 높이에 맞춰 배지·이름표 크기를 한 단계씩 줄여요(노치 안전영역 포함) */
+    el.classList.toggle("compact",h<720&&h>=640);
+    el.classList.toggle("tight",h<640);
 
-    var cleared=readCleared(), unlock=unlockMap(cleared), nClear=0, html="";
-    var nextIdx=-1;
-    for(var n=0;n<STAGES.length;n++){ if(!cleared[n]&&unlock[n]){ nextIdx=n; break; } }
-    for(var i=0;i<STAGES.length;i++){
-      var rec=cleared[i], isClear=!!rec;
-      if(isClear) nClear++;
-      var cls=isClear?"clear":(unlock[i]?"open":"lock");
-      var pos=nodePos(i,g);
-      var state=isClear?("클리어 · "+bestText(rec)):(unlock[i]?"도전 가능":"잠김");
-      var kids='<span class="ss-num">'+(i+1)+'</span>'+
-               '<span class="ss-lbl">'+esc(STAGES[i].name)+'</span>';
-      if(isClear) kids+='<span class="ss-star" aria-hidden="true">★</span>';
-      if(!isClear&&!unlock[i]){
-        kids+='<svg class="ss-lk" viewBox="0 0 9 10" aria-hidden="true">'+
-              '<path d="M2 4.2V2.6a2.5 2.5 0 0 1 5 0v1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
-              '<rect x="1" y="4.2" width="7" height="5.2" fill="currentColor"/></svg>';
+    var cleared=readCleared(), unlock=unlockMap(cleared), nClear=0, nextIdx=-1;
+    for(i=0;i<STAGES.length;i++){ if(cleared[i]) nClear++; }
+    for(i=0;i<STAGES.length;i++){ if(!cleared[i]&&unlock[i]){ nextIdx=i; break; } }
+
+    var html="";
+    /* 위 구역부터 그려요 — 위쪽 숲이 지도에서 먼저 오는 순서 그대로 */
+    for(b=nb-1;b>=0;b--){
+      var inner="", flip=(b%2===1);
+      for(i=0;i<STAGES.length;i++){
+        if(Math.floor(i/BAND)!==b) continue;
+        var p=NODE_POS[i%BAND];
+        var rec=cleared[i], isClear=!!rec;
+        var cls=isClear?"clear":(unlock[i]?"open":"lock");
+        var state=isClear?("클리어 · "+bestText(rec)):(unlock[i]?"도전 가능":"잠김");
+        var kids='<span class="ss-num">'+(i+1)+'</span>'+
+                 '<span class="ss-lbl">'+esc(STAGES[i].name)+'</span>';
+        if(isClear) kids+='<span class="ss-star" aria-hidden="true">★</span>';
+        if(!isClear&&!unlock[i]){
+          kids+='<svg class="ss-lk" viewBox="0 0 9 10" aria-hidden="true">'+
+                '<path d="M2 4.2V2.6a2.5 2.5 0 0 1 5 0v1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
+                '<rect x="1" y="4.2" width="7" height="5.2" fill="currentColor"/></svg>';
+        }
+        inner+='<button type="button" class="ss-node '+cls+(i===nextIdx?" next":"")+'"'+
+               ' data-i="'+i+'" style="left:'+(flip?(100-p.x):p.x).toFixed(2)+'%;top:'+p.y.toFixed(3)+'%"'+
+               ' aria-label="스테이지 '+(i+1)+' '+esc(STAGES[i].name)+' — '+esc(state)+'">'+
+               kids+'</button>';
       }
-      html+='<button type="button" class="ss-node '+cls+(i===nextIdx?" next":"")+'"'+
-            ' data-i="'+i+'" style="left:'+pos.x.toFixed(2)+'%;top:'+pos.y.toFixed(3)+'%"'+
-            ' aria-label="스테이지 '+(i+1)+' '+esc(STAGES[i].name)+' — '+esc(state)+'">'+
-            kids+'</button>';
+      html+='<div class="ss-page" data-b="'+b+'" aria-hidden="'+(b===zone?"false":"true")+'"'+
+            ' style="transform:translate3d(0,'+((zone-b)*h)+'px,0)">'+
+            '<div class="ss-band'+(flip?" flip b2":"")+'"></div>'+
+            '<div class="ss-nodes">'+inner+'</div></div>';
     }
-    if(nodes) nodes.innerHTML=html;
+    if(pages){
+      pages.classList.remove("anim");
+      pages.innerHTML=html;
+      for(i=0;i<pages.children.length;i++){
+        pages.children[i].inert=(parseInt(pages.children[i].getAttribute("data-b"),10)!==zone);
+      }
+    }
     if(prog) prog.innerHTML='<b>'+nClear+'</b> / '+STAGES.length+' ★';
-  }
-  /* 지도가 한 화면보다 길면 맨 아래(1번)가 보이게 — 위로 올라가며 다음 스테이지로 */
-  function scrollToBottom(){
-    if(map) map.scrollTop=map.scrollHeight;
+    syncNav();
   }
 
+  /* ---------- 구역 넘기기 ----------
+     구역 b 는 지금 구역(zone)에서 (zone-b) 칸 위/아래에 있어요.
+     슬라이드 방향: 위 구역으로 갈 땐 위에서 내려오고(지도가 아래로), 아래 구역으로 갈 땐
+     아래에서 올라와요(지도가 위로) — 길을 따라 걸어 내려가고 올라가는 방향 그대로. */
+  function place(extra, animate, cur){
+    if(!pages) return;
+    var h=pageH(), c=(cur==null?zone:cur), els=pages.children;
+    if(animate){
+      pages.classList.add("anim");
+      void pages.offsetWidth;                    /* 트랜지션이 걸린 채로 값이 바뀌게 */
+      map.classList.add("sliding");
+      if(slideTmr) clearTimeout(slideTmr);
+      slideTmr=setTimeout(function(){
+        map.classList.remove("sliding");
+        pages.classList.remove("anim");
+        slideTmr=0;
+      },500);
+    }
+    for(var i=0;i<els.length;i++){
+      var b=parseInt(els[i].getAttribute("data-b"),10);
+      els[i].style.transform="translate3d(0,"+((c-b)*h+extra)+"px,0)";
+      els[i].setAttribute("aria-hidden",(b===c)?"false":"true");
+      els[i].inert=(b!==c);          /* 화면 밖 구역 노드는 탭·포커스를 받지 않아요 */
+    }
+  }
+  function syncNav(){
+    var nb=bandCount();
+    if(navUp&&navUp.classList) navUp.classList.toggle("off",zone>=nb-1);
+    if(navDown&&navDown.classList) navDown.classList.toggle("off",zone<=0);
+  }
+  function goZone(to){
+    to=clampZone(to);
+    zone=to;
+    syncNav();
+    place(0,true);
+  }
+
+  /* 시작할 때 어느 구역을 펼칠까 —
+     처음 들어왔을 땐 지금 풀고 있는(가장 앞의 미클리어) 스테이지가 속한 구역,
+     인게임 ‹ 목록 으로 돌아왔을 땐 방금 플레이한 스테이지가 속한 구역이에요.
+     (아직 1~10 구간이면 늘 1구역) */
+  function initialZone(){
+    var idx=-1;
+    if(origin==="ingame"&&typeof G!=="undefined"&&G&&G.stageIdx!=null&&G.stageIdx>=0){
+      idx=G.stageIdx;
+    }else{
+      var cleared=readCleared(), unlock=unlockMap(cleared);
+      for(var i=0;i<STAGES.length;i++){ if(!cleared[i]&&unlock[i]){ idx=i; break; } }
+      if(idx<0) idx=STAGES.length-1;        /* 전부 클리어했으면 마지막 스테이지 구역 */
+    }
+    return clampZone(Math.floor(idx/BAND));
+  }
 
   /* ---------- 열기 / 닫기 ---------- */
   function openSelect(from){
@@ -156,8 +200,8 @@
     if(foot) foot.textContent=FOOT_NOTE;
     el.classList.remove("hidden");
     void el.offsetWidth;              /* 지도 크기를 재려면 먼저 보여야 해요 */
+    zone=initialZone();
     render();
-    scrollToBottom();
     el.classList.add("open");
     el.setAttribute("aria-hidden","false");
   }
@@ -198,8 +242,70 @@
     try{ if(typeof sBeepTip==="function") sBeepTip(); }catch(e){}
   }
 
+  /* ---------- 쓸어넘기기 ----------
+     손끝을 따라 지도가 같이 움직이고, 손을 떼면 넘어갈 만큼이면 그 구역으로 마저 넘어가요.
+     짧게 톡 누른 것(노드 탭)은 건드리지 않아요. */
+  var dStartY=0, dStartX=0, dY=0, dBase=0, dragging=false, vel=0, lastY=0, lastT=0, suppressUntil=0;
+
+  function dOff(){
+    window.removeEventListener("pointermove",dMove);
+    window.removeEventListener("pointerup",dUp);
+    window.removeEventListener("pointercancel",dCancel);
+  }
+  function dDown(e){
+    if(!open||entering) return;
+    if(e.pointerType==="mouse"&&e.button!==0) return;
+    /* 혹시 넘어가는 중이었으면 지금 구역에 탈착한 뒤 손끝을 따라가요 */
+    if(slideTmr){ clearTimeout(slideTmr); slideTmr=0; map.classList.remove("sliding"); pages.classList.remove("anim"); place(0,false); }
+    dStartY=lastY=e.clientY; dStartX=e.clientX; dY=0; vel=0; dragging=false; dBase=zone;
+    window.addEventListener("pointermove",dMove,{passive:false});
+    window.addEventListener("pointerup",dUp);
+    window.addEventListener("pointercancel",dCancel);
+  }
+  function dMove(e){
+    var dy=e.clientY-dStartY, dx=e.clientX-dStartX;
+    if(!dragging){
+      if(Math.abs(dy)<9) return;
+      if(Math.abs(dx)>Math.abs(dy)) return;         /* 가로로 흔든 건 넘기기가 아니에요 */
+      dragging=true;
+      if(pages) pages.classList.remove("anim");
+    }
+    var nb=bandCount(), d=dy;
+    if((dBase>=nb-1&&d>0)||(dBase<=0&&d<0)) d*=0.3; /* 끝 구역에서는 고무줄처럼 조금만 */
+    dY=d;
+    place(d,false,dBase);
+    var now=(window.performance&&performance.now)?performance.now():Date.now();
+    if(now-lastT>12){ vel=(e.clientY-lastY)/(now-lastT); lastY=e.clientY; lastT=now; }
+    if(e.cancelable) e.preventDefault();
+  }
+  function dUp(){
+    dOff();
+    if(!dragging) return;
+    dragging=false;
+    var h=pageH(), d=dY;
+    var enough=(Math.abs(d)>h*0.16)||(Math.abs(vel)>0.45&&Math.abs(d)>18);
+    if(enough){
+      /* 손가락을 아래로 = 위쪽 구역이 내려와요(지도를 끌어내리는 감각), 위로 = 아래쪽 구역 */
+      goZone(dBase+(d>0?1:-1));
+      suppressUntil=((window.performance&&performance.now)?performance.now():Date.now())+350;
+    }else{
+      place(0,true);                                /* 못 넘어갔으면 제자리로 */
+    }
+    dY=0;
+  }
+  function dCancel(){
+    dOff();
+    if(dragging){ dragging=false; place(0,true); }
+    dY=0;
+  }
+  if(map){
+    map.addEventListener("pointerdown",dDown);
+  }
+
   /* ---------- 이벤트 ---------- */
-  if(nodes) nodes.addEventListener("click",function(e){
+  if(pages) pages.addEventListener("click",function(e){
+    var now=(window.performance&&performance.now)?performance.now():Date.now();
+    if(now<suppressUntil) return;                   /* 쓸어넘긴 손이 노드를 누른 걸로 치지 않게 */
     var b=e.target.closest?e.target.closest(".ss-node"):null;
     if(!b) return;
     if(b.classList.contains("lock")){ b.blur(); lockedNode(b); return; }
@@ -209,6 +315,8 @@
     enterStage(i);
   });
   if(back) back.addEventListener("click",function(){ back.blur(); leaveSelect(); });
+  if(navUp) navUp.addEventListener("click",function(){ navUp.blur(); goZone(zone+1); });
+  if(navDown) navDown.addEventListener("click",function(){ navDown.blur(); goZone(zone-1); });
 
   document.addEventListener("keydown",function(e){
     if(!open) return;
@@ -222,6 +330,9 @@
       if(!(a&&a.classList&&a.classList.contains("ss-node"))) e.stopPropagation();
       return;
     }
+    /* 지도 넘기기 — 위 화살표는 위쪽 구역, 아래 화살표는 아래쪽 구역 */
+    if(k==="ArrowUp"||k==="PageUp"){ e.preventDefault(); e.stopPropagation(); goZone(zone+1); return; }
+    if(k==="ArrowDown"||k==="PageDown"){ e.preventDefault(); e.stopPropagation(); goZone(zone-1); return; }
     /* 화면이 떠 있는 동안 인게임 키(방향키·U·R·1~5)가 새어 들어가지 않게 */
     if(k.indexOf("Arrow")===0||k==="u"||k==="U"||k==="r"||k==="R"||k==="Backspace"||
        (k.length===1&&k>="1"&&k<="5")){
@@ -231,8 +342,7 @@
 
   window.addEventListener("resize",function(){
     if(!open) return;
-    render();
-    scrollToBottom();          /* 지도가 길어도 늘 아래(1번) 쪽을 보고 있게 */
+    render();                                     /* 화면 높이가 바뀌면 구역 높이도 다시 */
   });
 
   /* 시작하기·Enter 가 이 화면을 열도록 js/start.js 가 불러요 */

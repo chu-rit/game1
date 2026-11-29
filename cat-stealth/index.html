@@ -12,7 +12,7 @@
 <link rel="preload" as="image" href="assets/game-bg.jpg?v=20261128e">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/Galmuri11-Bold.woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css?v=20261129c">
-<link rel="stylesheet" href="css/start.css?v=20261129a">
+<link rel="stylesheet" href="css/start.css?v=20261129e">
 <link rel="stylesheet" href="css/clearwin.css?v=20261128e">
 </head>
 <body>
@@ -114,11 +114,16 @@
     <div class="ss-prog" id="ssProg"><b>0</b> / 10 ★</div>
   </div>
   <div class="ss-map" id="ssMap">
-    <div class="ss-world" id="ssWorld">
-      <div class="ss-bands" id="ssBands"></div>
-      <div class="ss-nodes" id="ssNodes"></div>
-    </div>
+    <div class="ss-pages" id="ssPages"></div>
   </div>
+  <button class="ss-nav up off" id="ssUp" type="button" aria-label="위쪽 숲으로 이동 (다음 구역)">
+    <span class="ar" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="o" d="M12 3.6 21.4 20H2.6Z"/><path class="i" d="M12 7.6 18.6 18.2H5.4Z"/></svg></span>
+    <span class="ss-nav-tx">다음 숲</span>
+  </button>
+  <button class="ss-nav down off" id="ssDown" type="button" aria-label="아래쪽 숲으로 이동 (이전 구역)">
+    <span class="ar" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="o" d="M12 3.6 21.4 20H2.6Z"/><path class="i" d="M12 7.6 18.6 18.2H5.4Z"/></svg></span>
+    <span class="ss-nav-tx">이전 숲</span>
+  </button>
   <div class="ss-foot" id="ssFoot"></div>
 </div>
 
@@ -132,6 +137,6 @@
 <script src="js/clearwin.js?v=20261128e"></script>
 <script src="js/controller.js?v=20261129c"></script>
 <script src="js/start.js?v=20261128j"></script>
-<script src="js/stageselect.js?v=20261129a"></script>
+<script src="js/stageselect.js?v=20261129e"></script>
 </body>
 </html>

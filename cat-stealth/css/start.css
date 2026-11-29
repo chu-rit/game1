@@ -305,8 +305,8 @@
    위로 S자로 굽이치는 흙길이 그림 안에 이미 그려져 있어요(길은 위 가장자리 밖으로 이어짐).
    노드·이름표는 DOM 이라 터치·키보드 포커스·Galmuri 폰트가 그대로 살아 있고,
    좌표는 그림(390×844) 기준 % 라서 배경과 1:1 로 맞물려요.
-   스테이지가 10개를 넘으면 그림을 한 화면 높이씩 위로 이어 붙여(홀수 구간은 좌우 반전)
-   세로 스크롤 지도가 돼요. 10개일 때는 390×844 한 화면에 스크롤 없이 다 들어옵니다. */
+   지도는 스크롤이 아니라 페이지예요 — 한 번에 한 구역(그림 한 장)만 화면을 꽉 채우고,
+   구역 사이는 세로 슬라이드로 넘어가요(js/stageselect.js). */
 #stageSel{
   position:fixed; inset:0; z-index:40; display:block;
   font-family:"Galmuri11Bold", "Apple SD Gothic Neo", sans-serif;
@@ -358,24 +358,68 @@
 }
 .ss-prog b{font-weight:400; color:#ffd24c;}
 
-/* ---- 지도: 화면 전체를 채우고, 그림이 한 화면보다 길면 세로 스크롤 ---- */
+/* ---- 지도: 한 화면에 한 구역 — 스크롤 없이 페이지처럼 넘겨요 ----
+   구역 한 장(그림 한 장)이 화면을 꽉 채우고, 위·아래 구역은 화면 밖에 나란히 대기해요.
+   쓸어넘기거나 오른쪽 화살표를 누르면 세로 슬라이드(+미세 페이드)로 넘어갑니다. */
 .ss-map{
   position:absolute; inset:0; z-index:1;
-  overflow-y:auto; overflow-x:hidden;
-  -webkit-overflow-scrolling:touch; overscroll-behavior-y:contain;
-  scrollbar-width:none;
+  overflow:hidden; overscroll-behavior:none;
+  touch-action:none;
 }
-.ss-map::-webkit-scrollbar{width:0; height:0; display:none;}
-.ss-world{position:relative; width:100%;}
-.ss-bands{position:absolute; inset:0;}
-/* 구간 한 장 = 화면 높이. 그림을 1:1 로 꽉 채워 노드 % 좌표가 길 위에 그대로 얹혀요. */
+/* 넘어가는 동안에만 아주 옅게 깔리는 막 — 두 구역 경계가 톡 튀지 않게 */
+.ss-map::after{
+  content:""; position:absolute; inset:0; z-index:5; pointer-events:none;
+  background:rgba(4,12,9,.34); opacity:0;
+}
+.ss-map.sliding::after{animation:ssVeil .46s cubic-bezier(.22,1,.36,1);}
+@keyframes ssVeil{0%{opacity:0} 42%{opacity:.5} 100%{opacity:0}}
+
+.ss-pages{position:absolute; inset:0; overflow:hidden;}
+.ss-page{position:absolute; inset:0; will-change:transform; backface-visibility:hidden;}
+.ss-pages.anim .ss-page{transition:transform .46s cubic-bezier(.22,1,.36,1);}
+/* 구역 한 장 = 화면 높이. 그림을 1:1 로 꽉 채워 노드 % 좌표가 길 위에 그대로 얹혀요. */
 .ss-band{
-  width:100%;
+  position:absolute; inset:0; width:100%;
   background:#0d1a12 url("../assets/stage-map-bg.png") 50% 50% / 100% 100% no-repeat;
 }
 .ss-band.flip{transform:scaleX(-1);}
 .ss-band.b2{background-image:url("../assets/stage-map-bg2.jpg");}
 .ss-nodes{position:absolute; inset:0;}
+
+/* ---- 구역 넘기기 — 오른쪽 가장자리의 작은 나무 화살표 ‹한 칸›
+   지금 갈 수 있는 방향만 보여요: 1구역에서는 위(다음 숲), 마지막 구역에서는 아래(이전 숲). */
+.ss-nav{
+  position:absolute; z-index:4; right:10px; width:46px; height:50px; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  border:0; background:transparent; cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  transition:opacity .18s ease-out, visibility .18s, transform .1s ease-out;
+}
+.ss-nav::before{
+  content:""; position:absolute; inset:0;
+  background:url("../assets/hud-wood-btn-sm.png") 50% 50% / 100% 100% no-repeat;
+  filter:drop-shadow(0 3px 6px rgba(0,0,0,.45));
+}
+.ss-nav.up{top:calc(env(safe-area-inset-top,0px) + 50px);}
+.ss-nav.down{bottom:calc(env(safe-area-inset-bottom,0px) + 40px);}
+.ss-nav.off{opacity:0; visibility:hidden; pointer-events:none;}
+.ss-nav .ar{position:relative; display:block; width:20px; height:20px;}
+.ss-nav .ar svg{display:block; width:100%; height:100%; filter:drop-shadow(0 1px 1px rgba(0,0,0,.5));}
+.ss-nav .ar .o{fill:#2f1b0c;}
+.ss-nav .ar .i{fill:#fdf3df;}
+.ss-nav.down .ar{transform:rotate(180deg);}
+.ss-nav:active{transform:translateY(2px);}
+.ss-nav:active::before{filter:drop-shadow(0 1px 2px rgba(0,0,0,.45)) brightness(.92);}
+.ss-nav-tx{
+  position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap;
+  font-size:9px; line-height:1; letter-spacing:0; color:#ffeec4;
+  text-shadow:
+    1.5px 0 0 #22150a, -1.5px 0 0 #22150a, 0 1.5px 0 #22150a, 0 -1.5px 0 #22150a,
+    0 2px 3px rgba(0,0,0,.6);
+  pointer-events:none;
+}
+.ss-nav.up .ss-nav-tx{top:calc(100% + 3px);}
+.ss-nav.down .ss-nav-tx{bottom:calc(100% + 3px);}
 
 /* ---- 길 위 숫자 노드 ---- */
 .ss-node{
