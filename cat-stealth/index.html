@@ -11,7 +11,7 @@
 <link rel="preload" as="image" href="assets/start-title.png">
 <link rel="preload" as="image" href="assets/game-bg.jpg?v=20261128e">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/Galmuri11-Bold.woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=20261128w">
+<link rel="stylesheet" href="css/style.css?v=20261129b">
 <link rel="stylesheet" href="css/start.css?v=20261129a">
 <link rel="stylesheet" href="css/clearwin.css?v=20261128e">
 </head>
@@ -19,9 +19,11 @@
 <div id="app">
   <div id="hud">
     <button class="hud-back" id="bBack" type="button" aria-label="스테이지 선택으로 돌아가기">
-      <span class="hud-col"><span class="hud-k">STAGE</span><span class="hud-v" id="hStage">1</span></span>
+      <span class="hud-chev" aria-hidden="true">
+        <svg viewBox="0 0 20 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="o" d="M13.7 4.3 6.6 12l7.1 7.7"/><path class="i" d="M13.7 4.3 6.6 12l7.1 7.7"/></svg>
+      </span>
     </button>
-    <div class="hud-sign"><span class="hud-name" id="hName">고양이 사이로</span></div>
+    <div class="hud-sign"><span class="hud-name" id="hName">LV1 고양이 사이로</span></div>
     <div class="hud-turn">
       <span class="hud-col"><span class="hud-k">TURN</span><span class="hud-v" id="hTurn">1/20</span></span>
     </div>
@@ -128,7 +130,7 @@
 <script src="js/audio.js?v=20261128e"></script>
 <script src="js/playtest.js?v=20261128i"></script>
 <script src="js/clearwin.js?v=20261128e"></script>
-<script src="js/controller.js?v=20261128w"></script>
+<script src="js/controller.js?v=20261129b"></script>
 <script src="js/start.js?v=20261128j"></script>
 <script src="js/stageselect.js?v=20261129a"></script>
 </body>

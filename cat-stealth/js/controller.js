@@ -141,8 +141,8 @@ function sBeepTip(){ if(typeof beep==="function") beep(720,0.06,"sine",0.035,0);
 /* ================= HUD ================= */
 function updateHUD(){
   var s=STAGES[G.stageIdx];
-  $("hStage").textContent=(G.stageIdx+1);
-  $("hName").textContent=s.name;
+  /* 가운데 나무 명판은 LV 번호와 스테이지 이름을 한 줄로 같이 보여줘요 (예: LV1 고양이 사이로) */
+  $("hName").textContent="LV"+(G.stageIdx+1)+" "+s.name;
   $("hTurn").textContent=G.st.turn+"/"+G.st.maxTurns;
   /* 수풀에 숨어 있는 동안은 하단 힌트가 은신 상태를 알려줘요 */
   if(isHideTile(G.st,G.st.player.x,G.st.player.y)){

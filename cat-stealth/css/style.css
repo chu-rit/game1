@@ -40,14 +40,17 @@ body{
   overflow:hidden;
   box-shadow:0 0 0 1px rgba(255,255,255,.05), 0 24px 70px rgba(0,0,0,.65);
 }
-/* ================= 인게임 상단 HUD — 다크 포레스트 + 금테 배지 =================
-   왼쪽 STAGE(100×40, assets/hud-badge-dark-l.png) · 가운데 명판(144×40, assets/hud-plate-dark.png)
-   · 오른쪽 TURN(90×40, assets/hud-badge-dark-r.png). 짙은 숲색 판 위에 얇은 황동 테두리,
-   모서리의 작은 잎, 명판 양 끝의 ✦ 만 남긴 정갈한 톤. 스프라이트는 1:1 CSS 픽셀로 깔아요. */
+/* ================= 인게임 상단 HUD — 나무 팻말 세트 =================
+   사용자 레퍼런스 사진(IMG_5595)의 나무 팻말을 누끼·글자 인페인팅해 그대로 쓴 세트.
+   왼쪽 ‹ 뒤로가기(52×44, assets/hud-wood-back.png) · 가운데 LV+스테이지명 명판
+   (assets/hud-wood-plate.png) · 오른쪽 TURN(assets/hud-wood-turn.png).
+   왼쪽은 STAGE·숫자를 빼고 화살표만 남긴 작은 정사각 나무 버튼이고(판·테두리·잎은
+   같은 그림에서 뽑아 그대로 이어 붙였어요), 가운데 명판이 남는 폭을 모두 가져가
+   LV1 고양이 사이로 같은 긴 이름도 말줄임 없이 들어갑니다. */
 #hud{
   position:relative; z-index:3; flex:none;
-  display:flex; align-items:center; justify-content:space-between;
-  height:40px; margin-bottom:4px; padding:0 10px;
+  display:flex; align-items:center; gap:6px;
+  height:44px; margin-bottom:6px; padding:0 10px;
   font-family:"Galmuri11Bold","Apple SD Gothic Neo",sans-serif;
   font-synthesis:none; -webkit-font-smoothing:none;
   background:none; box-shadow:none;
@@ -56,50 +59,58 @@ body{
   position:relative; display:flex; align-items:center; justify-content:center;
   margin:0; border:0; padding:0; background-color:transparent;
   background-repeat:no-repeat; background-position:center center;
-  image-rendering:crisp-edges; image-rendering:pixelated;
-  color:#f6eedb; line-height:1;
+  background-size:100% 100%;
+  color:#fff8e8; line-height:1;
   font-family:inherit; font-synthesis:none; font-weight:400;
-  text-shadow:0 1px 0 rgba(6,12,9,.75);
 }
-/* 왼쪽: 원형 문장(‹ 로 스테이지 선택으로 돌아가기) + STAGE 1/10 */
+/* 왼쪽: ‹ 만 있는 작은 나무 버튼 (STAGE·숫자 없음) */
 .hud-back{
-  flex:none; width:100px; height:40px;
-  padding:0 4px 0 34px;
-  background-image:url("../assets/hud-badge-dark-l.png");
-  background-size:100px 40px;
+  flex:0 0 52px; width:52px; height:44px;
+  background-image:url("../assets/hud-wood-back.png");
   cursor:pointer; -webkit-appearance:none; appearance:none;
   transition:transform .1s ease-out, filter .1s ease-out;
 }
 /* 판은 그대로, 손가락이 닿는 범위만 위아래로 넓혀요 (44px 이상) */
-.hud-back::after{content:"";position:absolute;inset:-6px -4px;}
+.hud-back::after{content:"";position:absolute;inset:-6px -6px;}
 .hud-back:active,.hud-back.pressed{transform:translateY(1px);filter:brightness(.9);}
-/* 오른쪽: 시계 + TURN 1/20 */
+/* 오른쪽: 시계 + TURN 1/20 — 시계는 그림에 있고 글자만 그 오른쪽에 */
 .hud-turn{
-  flex:none; width:90px; height:40px;
-  padding:0 4px 0 34px;
-  background-image:url("../assets/hud-badge-dark-r.png");
-  background-size:90px 40px;
+  flex:0 0 26.5%; height:44px;
+  background-image:url("../assets/hud-wood-turn.png");
 }
-/* 두 줄 라벨 — 위는 은은한 라벨, 아래는 크림 숫자 */
-.hud-col{display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0;}
-.hud-k{font-size:9px; letter-spacing:.06em; color:#b9b29a; line-height:1;}
-.hud-v{font-size:13px; letter-spacing:.02em; color:#f6eedb; line-height:1;
-  font-variant-numeric:tabular-nums;}
-/* 가운데: 스테이지 이름 — 양 끝 ✦ 사이 가운데 */
+.hud-turn .hud-col{position:absolute; left:44%; right:12%; top:50%; transform:translateY(-50%);}
+/* 두 줄 라벨 — 위는 라벨, 아래는 숫자. 나무판 위에서 또렷하게 흰 글자 + 진한 갈색 외곽선 */
+.hud-col{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:0;}
+.hud-k,.hud-v,.hud-name{color:#fffaf0; text-shadow:
+    -1px 0 0 #35200f, 1px 0 0 #35200f, 0 -1px 0 #35200f, 0 1px 0 #35200f,
+    .6px .6px 0 #35200f, -.6px .6px 0 #35200f, .6px -.6px 0 #35200f, -.6px -.6px 0 #35200f,
+    0 2px 0 rgba(52,30,14,.85), 0 3px 3px rgba(0,0,0,.35);}
+.hud-k{font-size:9px; letter-spacing:.08em; line-height:1;}
+.hud-v{font-size:13px; letter-spacing:.02em; line-height:1; font-variant-numeric:tabular-nums;}
+/* ‹ 뒤로가기 화살표 — 크림 획 + 진한 갈색 외곽선(그림의 시계와 같은 붓톤) */
+.hud-chev{position:absolute; left:50%; top:50%; width:14px; height:17px; transform:translate(-50%,-50%); display:block;}
+.hud-chev svg{display:block; width:100%; height:100%; overflow:visible;}
+.hud-chev .o{stroke:#2f1b0c; stroke-width:7.2;}
+.hud-chev .i{stroke:#fdf3df; stroke-width:3.4;}
+/* 가운데: 스테이지 이름 */
 .hud-sign{
-  flex:none; width:144px; height:40px;
-  padding:0 25px;
-  background-image:url("../assets/hud-plate-dark.png");
-  background-size:144px 40px;
+  flex:1 1 auto; height:44px; min-width:0;
+  background-image:url("../assets/hud-wood-plate.png");
   overflow:hidden;
 }
+/* 판 양끝 잎을 피해 가운데에 — 절대배치라 %가 판 폭 기준으로 잡혀요 */
 .hud-name{
-  min-width:0; font-size:13px; letter-spacing:.02em; color:#f6eedb;
+  position:absolute; left:13%; right:13%; top:50%; transform:translateY(-50%);
+  font-size:14px; letter-spacing:.02em; text-align:center;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 /* 아주 좁은 화면(320 등)에서는 HUD 세 판이 넘치지 않도록 통째로 살짝 줄여요 */
 @media (max-width:359px){
-  #hud{transform:scale(.87);transform-origin:top center;}
+  #hud{transform:scale(.9);transform-origin:top center;}
+  .hud-back{flex:0 0 46px; width:46px;}
+  .hud-k{font-size:8px;}
+  .hud-v{font-size:12px;}
+  .hud-name{font-size:12px; letter-spacing:0;}
 }
 #pReset{width:100%;padding:14px;border-radius:13px;font-size:15px;margin-top:8px;background:linear-gradient(#2a2030,#211a26);
   box-shadow:inset 0 0 0 1.5px #45343d,0 8px 20px rgba(0,0,0,.4);color:#cbbfae;}
