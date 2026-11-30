@@ -18,6 +18,7 @@ var FEAT_TOOLS=LAYER_FEAT.slice(1);   /* null 제외 — 표시 순서만, 코�
 /* 아기나무(239)를 나무 도구 맨 앞으로 — LAYER_FEAT 순서(=코드)는 그대로 두고 팔레트만 바꿔요 */
 FEAT_TOOLS.splice(FEAT_TOOLS.indexOf("ob_sapling"),1);
 FEAT_TOOLS.unshift("ob_sapling");
+FEAT_TOOLS.push("ob_door");   /* 문은 LAYER_FEAT 밖 수동 조합 — 버튼 옆에 나란히 */
 /* 원본 시트에서 자른 '그림 타일' — 규칙별 그룹, 한 장짜리 타일이라 칸이 통째로 바뀌어요 */
 var TERRAIN_GROUPS=[
   {n:"그림 · 바닥·장식",  tools:[]},
@@ -53,8 +54,13 @@ var solPath=null;   /* 솔버가 찾은 해법 경로 표시 — {cellIdx:{n:단
 /* ---------- 상태/유틸 ---------- */
 function status(msg,bad){ var s=$("edStatus"); s.textContent=msg||""; s.className=bad?"err":""; }
 function snap(){ return JSON.stringify(draft); }
-function markDirty(){ dirty=true; solPath=null; solReplay=null; solStep=0; autosave(); }
+function markDirty(){ dirty=true; solPath=null; solReplay=null; solStep=0; autosave(); liveJson(); }
 function autosave(){ try{ localStorage.setItem(SAVE_KEY,snap()); }catch(e){} }
+function liveJson(){
+  var ta=$("edJson");
+  if(!ta||document.activeElement===ta) return;
+  try{ ta.value=editorExport(stageOut()); }catch(e){}
+}
 function pushUndo(){ undoStack.push(snap()); if(undoStack.length>80) undoStack.shift(); redoStack=[]; }
 function restore(json){ draft=JSON.parse(json); sel=null; patrolMode=-1; renderAll(); }
 function confirmReplace(){
@@ -131,6 +137,7 @@ function drawStateArt(st,g,opt){
   if(stageHasForest(st)) blendForestSeams(g,st);
   paintTerrainEdges(g,st); paintFeatures(g,st);
   if(st.goal) paintGoalMat(g,st);
+  drawDynTiles(g,st,"back");       /* 버튼·열린 문 — 개체 아래 */
   drawPickupEntity(g,st,0);
   if(opt.live) drawFishEntity(g,st,0);      /* 리플레이: 던져 둔 먹이도 표시 */
   var entities=st.cats.map(function(c){return {y:c.y,x:c.x,cat:c};});
@@ -145,6 +152,7 @@ function drawStateArt(st,g,opt){
     }
   });
   if(st.player){st.player.rx=st.player.x;st.player.ry=st.player.y;drawBushFront(g,st);}
+  drawDynTiles(g,st,"front");      /* 닫힌 문은 개체 위에 */
   drawCanopyFront(g,st);
 }
 
@@ -241,6 +249,7 @@ function repaintToolIcons(){
     else paintToolIcon(ic.cv,ic.terrainCh,ic.entityId);
   });
 }
+
 
 /* 세트 버튼 미리보기 — 스프라이트를 칸 20px로 나란히 */
 function paintSetIcon(cv,set){
@@ -702,7 +711,7 @@ function renderConn(){
     d.appendChild(document.createTextNode(label+": ")); d.appendChild(s);
     el.appendChild(d);
   }
-  var st=editorState(draft);
+  var st=editorOpenDoorsState(draft);   /* 연결 표시도 문은 열린다고 치고 계산 */
   line("지형 연결", draft.start&&draft.goalPos?editorReachable(st,false):false);
   line("고양이 자리를 피한 연결", draft.start&&draft.goalPos?editorReachable(st,true):false);
   v.warnings.forEach(function(w){
@@ -913,6 +922,24 @@ function doSolve(){
   });
 }
 
+/* ---------- 게임에 바로 적용 — 선택한 스테이지를 localStorage로 덮어써요 (data.js가 읽어 반영) ---------- */
+function doApply(){
+  if(painting) onPointerUp();
+  var ae=document.activeElement; if(ae&&ae.blur) ae.blur();
+  var v=editorValidate(draft);
+  if(v.errors.length){ status("구조 오류 "+v.errors.length+"개 — 먼저 고쳐 주세요",true); renderConn(); return; }
+  var idx=+$("edStageSel").value, btn=$("edApply");
+  btn.disabled=true; status("data.js에 저장 중…");
+  fetch("/save-stage",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({idx:idx,stage:stageOut()})})
+  .then(function(r){ return r.json(); })
+  .then(function(j){
+    btn.disabled=false;
+    if(j.ok) status("스테이지 "+(idx+1)+"을(를) data.js에 덮어썼어요 — 게임 새로고침하면 반영돼요");
+    else status("저장 실패: "+(j.error||"알 수 없는 오류"),true);
+  })
+  .catch(function(err){ btn.disabled=false; status("저장 실패 — 서버가 켜져 있는지 확인하세요 ("+err.message+")",true); });
+}
 /* ---------- 테스트 플레이 ---------- */
 var playIframe=null, playSnapshot=null, playTimer=null;
 function doPlaytest(){
@@ -979,7 +1006,7 @@ function doUndo(){ if(!undoStack.length) return; redoStack.push(snap()); restore
 function doRedo(){ if(!redoStack.length) return; undoStack.push(snap()); restore(redoStack.pop()); markDirty(); status("다시했어요"); }
 
 /* ---------- 렌더 ---------- */
-function renderAll(){ renderGrid(); renderSelPanel(); renderConn(); renderMeta();
+function renderAll(){ renderGrid(); renderSelPanel(); renderConn(); renderMeta(); liveJson();
   $("edUndo").disabled=!undoStack.length; $("edRedo").disabled=!redoStack.length; }
 
 /* 스프라이트가 늦게 디코드돼도 보드·도구 아이콘을 한 번씩 다시 그려요 */
@@ -1017,6 +1044,7 @@ function init(){
     loadDraft(editorNewDraft(),"새 맵 — 시작과 골을 배치하세요");
   });
   $("edPlayTest").addEventListener("click",doPlaytest);
+  $("edApply").addEventListener("click",doApply);
   $("edSolve").addEventListener("click",doSolve);
   $("edSolvePrev").addEventListener("click",function(){ stepSol(-1); });
   $("edSolveNext").addEventListener("click",function(){ stepSol(1); });

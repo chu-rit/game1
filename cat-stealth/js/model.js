@@ -98,12 +98,38 @@ var SPECIAL={
    hide=사람만 들어가 숨는 수풀(시선 차단, U 타일과 동일·냄새는 스며듦 soft) */
 for(var _ft in FOREST_TILES){
   var _fr=FOREST_TILES[_ft];
-  if(_fr.rule==="decor") DECOR[_ft]=1;
+  if(_fr.rule==="decor"||_fr.rule==="button") DECOR[_ft]=1;   /* 버튼은 누구나 밟는 바닥 */
+  else if(_fr.rule==="door"){ /* 문은 열림/닫힘이 상태에 따라 달라져요 — doorOpenAt이 동적으로 판정 */ }
   else SPECIAL[_ft]={name:_fr.name, human:_fr.rule==="hide", cat:false,
                      sight:_fr.rule==="solid"||_fr.rule==="hide",
                      soft:_fr.rule==="hide"};
 }
 function specialAt(st,x,y){ return SPECIAL[tileAt(st,x,y)]||null; }
+/* ---- 연동 동적 타일 ----
+   나무 버튼(rule:"button")은 사람·고양이 누구든 올라서면 눌려요 — 상태를 따로 저장하지 않고
+   '지금 누가 버튼 칸에 서 있는가'로 매번 계산해요(되돌리기·솔버가 공짜로 맞아요).
+   나무 문(rule:"door")은 맵의 버튼이 전부 동시에 눌려 있을 때만 열려요.
+   다만 문 칸에 누가 서 있는 동안은 문이 닫히지 않아요(닫히면 끼이니까) — 열림 유지. */
+function tileRuleAt(st,x,y){ var ft=FOREST_TILES[tileAt(st,x,y)]; return ft?ft.rule:null; }
+function anyButtonPressed(st){
+  var total=0, pressed={};
+  for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++)
+    if(tileRuleAt(st,x,y)==="button") total++;
+  if(!total) return false;
+  var cnt=0;
+  function mark(x,y){
+    if(tileRuleAt(st,x,y)==="button"&&!pressed[x+","+y]){ pressed[x+","+y]=1; cnt++; }
+  }
+  if(st.player) mark(st.player.x,st.player.y);
+  for(var i=0;i<st.cats.length;i++) mark(st.cats[i].x,st.cats[i].y);
+  return cnt>=total;
+}
+function doorOpenAt(st,x,y){
+  if(anyButtonPressed(st)) return true;
+  if(st.player&&st.player.x===x&&st.player.y===y) return true;
+  return !!catAt(st,x,y);
+}
+function isDoorTile(st,x,y){ return tileRuleAt(st,x,y)==="door"; }
 /* 큰 구조물에 덮인 칸인가 — block2(2×2, 왼쪽 위 앵커)는 앵커 후보 4곳을,
    span2(가로 2칸, 왼쪽 앵커)는 자기 칸·왼쪽 칸을 봐요 */
 function coveredByBig(st,x,y){
@@ -126,6 +152,7 @@ function isHideTile(st,x,y){
 /* 시선·기척을 막는 칸인가 — 구멍(H)은 막고, 발판(^)은 통과 */
 function isBlocked(st,x,y){
   var ch=tileAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door") return !doorOpenAt(st,x,y);   /* 닫힌 문은 시선·기척 차단, 열리면 통과 */
   if(ch==="#") return true;
   if(ch==="W") return true;             /* 장롱(W): 벽처럼 시선·기척을 막아요 */
   var sp=SPECIAL[ch];
@@ -136,6 +163,7 @@ function isBlocked(st,x,y){
 /* 인간(플레이어)이 밟을 수 있는 칸 */
 function humanWalkable(st,x,y){
   var ch=tileAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door") return doorOpenAt(st,x,y);
   if(ch==="#") return false;
   if(ch==="W") return false;             /* 장롱(W): 사람도 지나갈 수 없어요 */
   var sp=SPECIAL[ch];
@@ -146,6 +174,7 @@ function humanWalkable(st,x,y){
 /* 고양이가 밟을 수 있는 칸 (BFS·유인·추격 모두 이 기준) */
 function catWalkable(st,x,y){
   var ch=tileAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door") return doorOpenAt(st,x,y);
   if(ch==="#") return false;
   if(ch==="W") return false;             /* 장롱(W): 고양이도 지나갈 수 없어요 */
   var sp=SPECIAL[ch];
@@ -214,6 +243,7 @@ var C_JUMP=3;
 function jumpBlocked(st,x,y){
   if(x<0||y<0||x>=COLS||y>=ROWS) return true;       /* 맵 밖 */
   var ch=tileAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door") return !doorOpenAt(st,x,y);   /* 닫힌 문은 높아서 못 넘어요 */
   if(ch==="#") return true;
   if(ch==="W") return true;                         /* 장롱 */
   var ft=FOREST_TILES[ch];
@@ -484,7 +514,7 @@ function smellReaches(st,a,b,range){
 }
 function senseHit(st,cat,pos){
   if(!cat.sense) return false;
-  if(man(cat,pos)>cat.sense) return false;
+  if(Math.max(Math.abs(cat.x-pos.x),Math.abs(cat.y-pos.y))>cat.sense) return false;   /* 체비쇼프 — 대각선 포함 인접 칸 */
   /* 구멍(H) 속에 몸을 숨기면 소리도 새지 않아요 */
   if(isBlocked(st,pos.x,pos.y)) return false;
   return lineClear(st,cat,pos);
@@ -549,7 +579,10 @@ function catStep(st,cat,events){
     else{ cat.dir=dirFromTo(cat,st.player); }   /* 못 움직여도 쫓는 쪽은 바라봐요 */
   }else if(cat.state==="return"){
     var tgt, arrive=null;
-    if(cat.type==="C"){ var ni=nearestPatrolIdx(cat); tgt={x:cat.patrol[ni][0],y:cat.patrol[ni][1],ni:ni}; }
+    if(cat.type==="C"){
+      var ri=cat.pi; if(ri<0||ri>=cat.patrol.length) ri=0;
+      tgt={x:cat.patrol[ri][0],y:cat.patrol[ri][1],ni:ri};   /* 중단됐던 원래 목표 지점으로 돌아가요 */
+    }
     else tgt={x:cat.home.x,y:cat.home.y};
     var stp=bfsNext(st,cat,tgt);
     /* 작은 인간의 칸으로 가는 발걸음은 그대로 밟아요 — 겹치면 바로 잡혀요 */
@@ -558,7 +591,7 @@ function catStep(st,cat,events){
     else{
       cat.state="idle"; cat.chaseSteps=0;
       if(cat.type==="C"){
-        cat.pi=tgt.ni; cat.psign=(cat.pi===0)?1:-1;
+        cat.pi=tgt.ni;   /* psign은 건드리지 않아요 — 왕복 진행 방향이 유지돼요 */
         /* 같은 칸만 도는 제자리 초소라면 처음 지켜보던 방향(home.dir)으로 다시 돌아서요 */
         var stat=true;
         for(var q=1;q<cat.patrol.length;q++){ if(cat.patrol[q][0]!==cat.patrol[0][0]||cat.patrol[q][1]!==cat.patrol[0][1]){ stat=false; break; } }
@@ -733,6 +766,20 @@ function simStep(st,action,events){
      고양이가 자기 차례의 이동(순찰이면 앞으로 한 칸)을 끝내고 나서야 시야·기척을
      확인하고, 발각하면 이동한 지점에서 '!'를 띄워요. 다음 턴부터 곧장 추격해요. */
   for(var j=0;j<st.cats.length;j++){ catStep(st,st.cats[j],events); }
+  /* 이동하면서 냄새 범위에 새로 들어온 고양이도 같은 턴에 바로 '?'로 반응해요 —
+     이동 전 검사만으로는 순찰하다 범위에 들어온 고양이가 한 턴 늦게 알아채요.
+     (이미 유인된 고양이의 기억 갱신·상실은 위의 이동 전 검사가 그대로 담당) */
+  for(var li=0;li<st.cats.length;li++){
+    var lc=st.cats[li];
+    if(lc.state!=="idle"&&lc.state!=="return"&&lc.state!=="chase") continue;
+    var lf2=(lc.state==="chase")?nearestFish(st,lc,true,"catnip"):nearestFish(st,lc,true);
+    if(lf2){
+      events.push({k:(lc.state==="return")?"chain":"lure",id:lc.id,kind:lf2.kind});
+      lc.state="lured"; lc.chaseSteps=0; lc.lureWait=1; lc.crouch=false;
+      lc.lureMem=2; lc.lureTgt={x:lf2.x,y:lf2.y};
+      faceToward(lc,lf2);
+    }
+  }
   detectStep(st,events);
   /* 🌿 은신 수풀: 수풀 칸에 들어서는 '그 턴까지' 추격하던 고양이는 이번 턴 이동을
      끝내고 나서야 놓쳐요 — '?'를 띄우고 다음 턴 한 번 멍하니 서요( freezeT ).

@@ -364,4 +364,70 @@ ok("16) 쿠키 도약은 예고(preview)에서 위험으로 계산 — 다음 �
   assert.strictEqual(JSON.stringify(r.catTo),"[2,4]");
 });
 
+ok("17) 나무 버튼·문 — 밟아야 문이 열리고, 내리면 닫혀요",()=>{
+  const r=E(`(function(){
+    var st=mk([],{player:[2,4]});
+    var BT=tileForLayers("grass","ob_button"), DR=tileForLayers("grass","ob_door");
+    st.grid[4][3]=BT; st.grid[4][5]=DR;
+    var before=humanWalkable(st,5,4);
+    st.player={x:3,y:4};
+    var pressed=humanWalkable(st,5,4);
+    st.player={x:2,y:4};
+    var released=humanWalkable(st,5,4);
+    return [before,pressed,released];
+  })()`);
+  assert.strictEqual(JSON.stringify(r),"[false,true,false]","버튼을 밟아야 문이 열리고 내리면 닫혀요");
+});
+
+ok("18) 문 칸에 서 있는 동안은 문이 닫히지 않아요(끼임 방지)",()=>{
+  const r=E(`(function(){
+    var st=mk([],{player:[5,4]});
+    var BT=tileForLayers("grass","ob_button"), DR=tileForLayers("grass","ob_door");
+    st.grid[4][3]=BT; st.grid[4][5]=DR;
+    return humanWalkable(st,5,4)&&catWalkable(st,5,4);
+  })()`);
+  assert.strictEqual(r,true);
+});
+
+ok("19) 고양이가 버튼을 밟아도 문이 열려요",()=>{
+  const r=E(`(function(){
+    var st=mk([{type:"A",x:3,y:4,dir:0}],{player:[2,2]});
+    var BT=tileForLayers("grass","ob_button"), DR=tileForLayers("grass","ob_door");
+    st.grid[4][3]=BT; st.grid[4][5]=DR;
+    return humanWalkable(st,5,4);
+  })()`);
+  assert.strictEqual(r,true);
+});
+
+ok("20) 닫힌 문은 시선을 막고 열리면 뚫려요",()=>{
+  const r=E(`(function(){
+    var st=mk([],{player:[2,2]});
+    var BT=tileForLayers("grass","ob_button"), DR=tileForLayers("grass","ob_door");
+    st.grid[4][3]=BT; st.grid[4][5]=DR;
+    var closed=isBlocked(st,5,4);
+    st.player={x:3,y:4};
+    var open=isBlocked(st,5,4);
+    return [closed,open];
+  })()`);
+  assert.strictEqual(JSON.stringify(r),"[true,false]");
+});
+
+
+ok("21) 버튼이 2개면 둘 다 동시에 눌려야 문이 열려요",()=>{
+  const r=E(`(function(){
+    var st=mk([{type:"A",x:3,y:4,dir:0}],{player:[7,4]});
+    var BT=tileForLayers("grass","ob_button"), DR=tileForLayers("grass","ob_door");
+    st.grid[4][3]=BT; st.grid[4][6]=BT; st.grid[4][4]=DR;
+    /* 고양이만 왼쪽 버튼 위 — 사람은 오른쪽 버튼 밖: 하나만 눌림 */
+    var one=humanWalkable(st,4,4);
+    /* 사람도 오른쪽 버튼 위로 — 둘 다 눌림 */
+    st.player={x:6,y:4};
+    var both=humanWalkable(st,4,4);
+    /* 사람이 내리면 다시 닫혀요 */
+    st.player={x:7,y:4};
+    var off=humanWalkable(st,4,4);
+    return [one,both,off];
+  })()`);
+  assert.strictEqual(JSON.stringify(r),"[false,true,false]","버튼 2개는 동시에 다 눌려야 열려요");
+});
 console.log(`\n${passed} tests passed`);

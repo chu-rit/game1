@@ -156,6 +156,17 @@ function editorState(stage) {
     goal:stage.goalPos?{x:stage.goalPos[0],y:stage.goalPos[1]}:null,
     cats:stage.cats.map(makeCat),pickups:stage.pickups||[],fishes:[]};
 }
+/* 연결 검사 전용 상태 — 문은 '열 수 있는' 칸으로 취급해요(버튼만 누르면 지나갈 수 있으니까).
+   문 칸을 잔디로 바꾼 복사본이에요 */
+function editorOpenDoorsState(stage){
+  var st=editorState(stage);
+  var grass=(typeof terrainBaseChar==="function"&&terrainBaseChar("grass"))||".";
+  for(var y=0;y<N;y++) for(var x=0;x<N;x++){
+    var ft=FOREST_TILES[st.grid[y][x]];
+    if(ft&&ft.rule==="door") st.grid[y][x]=grass;
+  }
+  return st;
+}
 /* map 행은 한 줄 배열로 읽기 쉽게 접고, 나머지 필드는 기존 2칸 들여쓰기 유지 */
 function editorExport(stage){
   var mapJson=null;
@@ -215,12 +226,7 @@ function editorCatPath(st,from,to,self){
     for(var d=0;d<4;d++){
       var nx=cur.x+DIRS[d][0], ny=cur.y+DIRS[d][1];
       if(!catWalkable(st,nx,ny)) continue;
-      var blocked=false;
-      for(var i=0;i<st.cats.length;i++){
-        var oc=st.cats[i];
-        if(oc!==self&&oc.x===nx&&oc.y===ny){ blocked=true; break; }
-      }
-      if(blocked) continue;
+      /* 다른 고양이가 서 있는 칸은 막힌 게 아니에요 — 고양이는 움직이니까 시간로 지나가요 */
       var k=key(nx,ny);
       if(seen[k]) continue;
       if(nx===to.x&&ny===to.y) return true;
@@ -234,6 +240,7 @@ function editorCatPath(st,from,to,self){
 function editorValidate(draft){
   var errors=[], warnings=[];
   var st=editorState(draft);
+  var stOpen=editorOpenDoorsState(draft);   /* 연결 검사는 문이 열린다고 치고 해요 */
   var chAt=function(x,y){ return draft.map[y].charAt(x); };
   var catCell=function(x,y,skip){
     for(var i=0;i<draft.cats.length;i++){ if(i!==skip&&draft.cats[i].x===x&&draft.cats[i].y===y) return draft.cats[i]; }
@@ -252,7 +259,7 @@ function editorValidate(draft){
   var pkCells={};
   for(var y=0;y<N;y++) for(var x=0;x<N;x++){
     var ch=chAt(x,y);
-    if(!DECOR[ch]&&ch!=="."&&ch!=="#"&&ch!=="W"&&!SPECIAL[ch]&&draft.theme[ch]===undefined)
+    if(!DECOR[ch]&&ch!=="."&&ch!=="#"&&ch!=="W"&&!SPECIAL[ch]&&!FOREST_TILES[ch]&&draft.theme[ch]===undefined)
       warnings.push("타일 '"+ch+"'("+x+","+y+")의 테마가 없어 바닥으로 취급돼요");
   }
 
@@ -273,13 +280,13 @@ function editorValidate(draft){
         var rc=st.cats[ci];
         for(var wi=0;wi<c.patrol.length;wi++){
           var w=c.patrol[wi];
-          if(!onRoute&&editorCatPath(st,{x:c.x,y:c.y},{x:w[0],y:w[1]},rc)) onRoute=true;
+          if(!onRoute&&editorCatPath(stOpen,{x:c.x,y:c.y},{x:w[0],y:w[1]},rc)) onRoute=true;
           if(!editorCatTile(draft.theme,chAt(w[0],w[1]))) errors.push(tag+" 순찰 지점 "+(wi+1)+"이(가) 고양이가 못 서는 칸이에요");
         }
         if(!onRoute) errors.push(tag+"의 현재 위치에서 순찰 지점으로 갈 수 없어요");
         for(var wj=1;wj<c.patrol.length;wj++){
           var a={x:c.patrol[wj-1][0],y:c.patrol[wj-1][1]}, b={x:c.patrol[wj][0],y:c.patrol[wj][1]};
-          if(!editorCatPath(st,a,b,rc)) errors.push(tag+" 순찰 지점 "+wj+"→"+(wj+1)+" 사이가 끊겨 있어요");
+          if(!editorCatPath(stOpen,a,b,rc)) errors.push(tag+" 순찰 지점 "+wj+"→"+(wj+1)+" 사이가 끊겨 있어요");
         }
       }
     }
@@ -294,8 +301,8 @@ function editorValidate(draft){
   }
 
   if(draft.start&&draft.goalPos){
-    if(!editorReachable(st,false)) warnings.push("지형 연결: 시작에서 골까지 사람이 갈 수 없어요");
-    if(!editorReachable(st,true)) warnings.push("고양이 자리를 피한 연결: 고양이를 피해서는 골에 닿을 수 없어요");
+    if(!editorReachable(stOpen,false)) warnings.push("지형 연결: 시작에서 골까지 사람이 갈 수 없어요");
+    if(!editorReachable(stOpen,true)) warnings.push("고양이 자리를 피한 연결: 고양이를 피해서는 골에 닿을 수 없어요");
     for(var si=0;si<st.cats.length;si++){
       var sc=st.cats[si];
       if(inBeam(st,sc,st.player)||senseHit(st,sc,st.player)){

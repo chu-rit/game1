@@ -175,7 +175,8 @@ function terrainCanvas(id){
 }
 function terrainAt(st,x,y,useNew){
   var ch=tileAt(st,x,y); var ft=FOREST_TILES[ch];
-  if(ft) return ft.terrain||null;
+  /* 버튼·문처럼 지형 없는 동적 타일의 밑바닥은 잔디 텍스처 */
+  if(ft) return ft.terrain||((!ft.spr&&useNew)?"grass":null);
   if(ch==="#") return null;
   /* 지형 타일 스테이지에서 바닥·특수 칸(^·H·U 등) 밑은 잔디 텍스처 */
   return useNew?"grass":null;
@@ -399,7 +400,8 @@ var FEAT_DRAW={
   ob_rock:{s:1.15,a:"bottom",l:5}, ob_stone:{s:2.0,a:"block2",im:"ob_stone_hi",l:5}, ob_stump:{s:0.85,a:"bottom",l:5,jx:0},
   ob_log:{s:1.25,a:"bottom"}, ob_tower:{s:1.4,a:"bottom"},
   ob_flower_p:{s:0.9,a:"bottom"}, ob_flower_w:{s:0.9,a:"bottom"}, ob_shroom:{s:0.9,a:"bottom"},
-  ob_sapling:{s:0.85,a:"bottom",l:4,jx:0}
+  ob_sapling:{s:0.85,a:"bottom",l:4,jx:0},
+  ob_button:{s:1,a:"bottom",im:"woodbtn",jx:0}, ob_door:{s:1,a:"bottom",im:"wooddoor",jx:0}
 };
 /* 한 칸의 구조물 스프라이트 그리기 — jxExtra는 수풀 흔들림 같은 프레임별 추가 오프셋 */
 function paintFeatureCell(g,st,x,y,jxExtra){
@@ -426,6 +428,7 @@ function paintFeatures(g,st,compact){
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
     var ft=st.grid[y]&&FOREST_TILES[st.grid[y][x]];
     if(!ft||!ft.feat) continue;
+    if(ft.rule==="button"||ft.rule==="door") continue;   /* 동적 타일은 drawDynTiles가 상태대로 그려요 */
     /* compact: 에디터용 — 칸 내용이 그대로 보이게 칸 크기로만 그려요 */
     if(compact){
       var cfg=FEAT_DRAW[ft.feat]||{s:1.15,a:"bottom"};
@@ -596,13 +599,17 @@ function paintFloor(g,st){
        장식·장애물 모두 바닥 패스에서 그려도 어차피 개체보다 아래 깔려요.
        2레이어 타일(terrain)은 전역 좌표로 샘플링해서 칸끼리 이어져요 */
     var ft=FOREST_TILES[ch];
-    if(ft){
+    if(ft&&(ft.terrain||ft.spr)){
       if(ft.terrain) drawTerrainCell(g,st,x,y);
       else{
         var fim=TILEIMG[ft.spr];
         if(fim&&fim.width) g.drawImage(fim,x*CELL,y*CELL,CELL,CELL);
       }
       continue;
+    }
+    if(ft&&forest){           /* 버튼·문 타일 밑은 잔디 텍스처 — 동적 그림은 매 프레임 위에 얹어요 */
+      if(stageHasTerrain(st)){ drawTerrainCell(g,st,x,y); continue; }
+      if(TILEIMG.f_4_4&&TILEIMG.f_4_4.width){ g.drawImage(TILEIMG.f_4_4,x*CELL,y*CELL,CELL,CELL); continue; }
     }
     /* 숲 스테이지의 발판·구멍 같은 특수 칸 밑: 지형 타일 맵이면 잔디 텍스처,
        아니면 예전처럼 잔디 아트(f_4_4) */
@@ -1126,6 +1133,45 @@ function paintSpecial(g,st){
   return drawn;
 }
 
+/* ---- 연동 동적 타일 그리기 (나무 버튼·나무 문) ----
+   보드에는 잔디 바닥만 구워 두고, 눌림/열림 상태는 매 프레임 위치로 계산해 덧그려요.
+   back = 개체보다 아래(버튼·바닥), front = 개체 위를 덮는 높은 오브젝트(닫힌 문).
+   열린 문은 낮은 문지방뿐이라 개체가 위를 지나가도 자연스러워요. */
+function dynTileKind(st,x,y){
+  var ft=FOREST_TILES[st.grid[y]&&st.grid[y][x]];
+  if(!ft) return null;
+  if(ft.rule==="button") return "button";
+  if(ft.rule==="door") return "door";
+  return null;
+}
+function buttonOccupied(st,x,y){
+  if(st.player&&st.player.x===x&&st.player.y===y) return true;
+  return !!catAt(st,x,y);
+}
+var DOOR_LIFT=6;   /* 문 그림을 칸 위로 올리는 px — 아래 칸으로 넘치지 않게. 열림·닫힘 같은 값이라 열릴 때 틀이 안 튀어요 */
+function drawDynTiles(g,st,phase){
+  for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
+    var kind=dynTileKind(st,x,y);
+    if(!kind) continue;
+    if(kind==="button"&&phase==="back"){
+      var im=TILEIMG[buttonOccupied(st,x,y)?"woodbtn_p":"woodbtn"];
+      if(im&&im.width) g.drawImage(im,x*CELL,y*CELL);
+    }
+    if(kind==="door"){
+      var open=doorOpenAt(st,x,y);
+      /* 열린 문은 납작하니 개체 아래(back), 닫힌 문은 높으니 개체 위(front)에 그려요 */
+      if(phase==="back"&&open){
+        var im2=TILEIMG.wooddoor_o;
+        if(im2&&im2.width) g.drawImage(im2,x*CELL,y*CELL-DOOR_LIFT);
+      }
+      if(phase==="front"&&!open){
+        var im3=TILEIMG.wooddoor;
+        if(im3&&im3.width) g.drawImage(im3,x*CELL,y*CELL-DOOR_LIFT);
+      }
+    }
+  }
+}
+
 function paintFurniture(g,st){
   /* 가구·장애물(X) = 새 목재 가구/카운터 블록. 같은 모듈이 길게 이어지므로
      한 칸 걸러 좌우를 뒤집어 늘어놓아 반복이 눈에 덜 띄게 했어요. */
@@ -1605,7 +1651,7 @@ function senseTilesOf(st,cat){
   if(!cat.sense) return out;
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
     if(x===cat.x&&y===cat.y) continue;
-    if(Math.abs(x-cat.x)+Math.abs(y-cat.y)>cat.sense) continue;
+    if(Math.max(Math.abs(x-cat.x),Math.abs(y-cat.y))>cat.sense) continue;
     if(isBlocked(st,x,y)) continue;
     if(!lineClear(st,cat,{x:x,y:y})) continue;
     out.push({x:x,y:y});
@@ -1803,6 +1849,8 @@ function draw(){
     if(reBake) bakeBoard(st);
   }
 
+  drawDynTiles(ctx,st,"back");   /* 나무 버튼·열린 문 — 개체 아래 깔리는 납작한 그림 */
+
   if(G.mode!=="title"){
     for(var i=0;i<st.cats.length;i++){
       var c=st.cats[i];
@@ -1868,9 +1916,12 @@ function draw(){
     if(cat.lift==null) cat.lift=liftT;
     cat.lift+=(liftT-cat.lift)*0.42;
     if(Math.abs(cat.lift-liftT)<0.4) cat.lift=liftT;
-    drawCatEntity(ctx,cat,now,jp?{pose:"jump",airLift:jp.lift}:null);
+    /* 잡힌 순간: 사람을 덮친 고양이는 그 자리에서 먹이를 먹는 모습이 돼요 */
+    var eating=(G.mode==="caught"&&st.player&&cat.x===st.player.x&&cat.y===st.player.y);
+    drawCatEntity(ctx,cat,now,jp?{pose:"jump",airLift:jp.lift}:(eating?{pose:"eat",munch:true,emote:"heart"}:null));
   }
   if(!pDrawn) drawPlayerNow(st,now,G.playerDir);
+  drawDynTiles(ctx,st,"front");   /* 닫힌 나무 문은 높은 오브젝트라 개체 위에 그려요 */
   drawBushFront(ctx,st);
   drawCanopyFront(ctx,st);
   drawBiteFx(ctx,now);              /* 🍫 초콜릿 한 입 부스러기 */
@@ -1917,6 +1968,9 @@ function drawBiteFx(g,now){
 function drawPlayerNow(st,now,plDir){
   var pl=st.player;
   if(G.exit){ drawExitPlayer(ctx,now,plDir); return; }   /* 출구 연출 중엔 사람 대신 점프 연출 */
+  /* 고양이에게 잡혔으면 사람은 잡아먹혀서 안 보여요 — 잡은 고양이가 먹는 모습으로 대신 그려요.
+     (턴만 초과한 실패라면 덮친 고양이가 없으니 사람은 그대로 서 있어요) */
+  if(G.mode==="caught"&&catAt(st,pl.x,pl.y)) return;
   pl.rx+=(pl.x-pl.rx)*0.26; pl.ry+=(pl.y-pl.ry)*0.26;
   if(Math.abs(pl.rx-pl.x)<0.01) pl.rx=pl.x;
   if(Math.abs(pl.ry-pl.y)<0.01) pl.ry=pl.y;

@@ -121,20 +121,21 @@ ok("B 고양이 초기 방향은 dirs[0] (makeCat)",()=>{
   const c=E(`makeCat({type:"B",x:1,y:1,dir:2,dirs:[3,0]},0)`);
   assert.strictEqual(c.dir,3);
 });
-ok("벽은 기척(sense)을 차단 — 바닥에서는 감지됨",()=>{
+ok("기척(sense)은 대각선 포함 인접 1칸 — 2칸은 못 들어요",()=>{
   const r=E(`(function(){
     var grid=[];
-    for(var y=0;y<9;y++) grid.push(".........".split(''));
+    for(var y=0;y<9;y++) grid.push(".........".split('')); 
     var st={grid:grid,theme:{},cats:[makeCat({type:"A",x:2,y:4,dir:1},0)],
-      player:{x:4,y:4},goal:null,pickups:[],fishes:[]};
-    var before=senseHit(st,st.cats[0],st.player);
-    grid[4][3]="#";
-    var after=senseHit(st,st.cats[0],st.player);
-    return [before,after];
+      player:{x:3,y:4},goal:null,pickups:[],fishes:[]};
+    var adj=senseHit(st,st.cats[0],st.player);
+    st.player={x:3,y:3};
+    var diag=senseHit(st,st.cats[0],st.player);
+    st.player={x:4,y:4};
+    var far=senseHit(st,st.cats[0],st.player);
+    return [adj,diag,far];
   })()`);
-  assert.strictEqual(JSON.stringify(r),"[true,false]");
+  assert.strictEqual(JSON.stringify(r),"[true,true,false]");
 });
-
 ok("장롱(W) 테마 맵 검증 통과 + 테마 보존",()=>{
   const d=E(`(function(){
     var d=editorNewDraft();
