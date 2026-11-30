@@ -1698,7 +1698,8 @@ function drawNextZones(g,st,now){
       var t2=beam[b];
       zoneTileDash(g,t2.x,t2.y,"rgba(120,220,255,",0.55);
     }
-    /* 다음 위치 표시 — 고양이 실루엣 대신 작은 점선 괄호 */
+    /* 다음 위치 표시 — 고양이 실루엣 대신 작은 점선 괄호 (제자리면 고양이에 겹치니 생략) */
+    if(pose.x===c.x&&pose.y===c.y) continue;
     var nx=pose.x*CELL, ny=pose.y*CELL, kc="rgba(160,240,255,0.75)";
     pf(g,nx+5,ny+5,6,2,kc); pf(g,nx+5,ny+5,2,6,kc);
     pf(g,nx+CELL-11,ny+5,6,2,kc); pf(g,nx+CELL-7,ny+5,2,6,kc);

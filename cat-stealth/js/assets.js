@@ -414,21 +414,25 @@ function cheeseIdleFrame(cat,idleElapsed){
    idle(말똥) → drowse1~3(눈 반감김→감김, 고개·상체가 내려앉음) → sleep1~3(수면 호흡
    두 번, 귀 살짝 눌림) → startle1~2(화들짝! 눈 크게·입 벌림·노란 놀람선) → idle 복귀.
    프레임 표 필드: pose · dy · jx · ms — 포즈 자체가 머리 높이를 담고 있어 dy·jx 는 0.
-   시퀀스 4.63초, 주기 9.8초(앞 5.17초는 그냥 서 있음). cat.id 마다 3초 시차. */
-var CLOUD_SEQ_PERIOD=9800;
+   시퀀스 6.49초, 주기 11.8초(앞 5.3초는 그냥 서 있음). cat.id 마다 3초 시차. */
+var CLOUD_SEQ_PERIOD=11800;
 var CLOUD_IDLE_SEQ=[
-  {pose:"idle", dy:0, jx:0, ms:260},            /*  1 스르륵 눈이 내려오기 시작 */
-  {pose:"drowse1", dy:0, jx:0, ms:320},         /*  2 눈 반쯤 */
-  {pose:"drowse2", dy:0, jx:0, ms:360},         /*  3 고개 숙이기 + 눈 가늘게 */
-  {pose:"drowse3", dy:0, jx:0, ms:440},         /*  4 눈 감김(웃는 눈) + 귀 살짝 접힘 */
-  {pose:"sleep1", dy:0, jx:0, ms:520},          /*  5 잠드는 순간 — 머리 내려앉음 */
-  {pose:"sleep2", dy:0, jx:0, ms:560},          /*  6 수면 호흡 (들이쉬기) */
-  {pose:"sleep3", dy:0, jx:0, ms:520},          /*  7 수면 호흡 (내쉬기) */
-  {pose:"sleep2", dy:0, jx:0, ms:560},          /*  8 한 번 더 */
-  {pose:"sleep3", dy:0, jx:0, ms:520},          /*  9  */
-  {pose:"startle1", dy:0, jx:0, ms:150},        /* 10 화들짝! (노란 놀람선) */
-  {pose:"startle2", dy:-1, jx:0, ms:160},        /* 11 입 크게 벌리고 한 번 더 */
-  {pose:"idle", dy:0, jx:0, ms:260},            /* 12 복귀 */
+  {pose:"idle", dy:0, jx:0, ms:360},            /*  1 스르륵 눈이 내려오기 시작 */
+  {pose:"drowse1", dy:0, jx:0, ms:400},         /*  2 눈 반쯤 */
+  {pose:"idle", dy:0, jx:0, ms:260},            /*  3 살짝 깸 — 아직 버티는 중 */
+  {pose:"drowse1", dy:0, jx:0, ms:360},         /*  4 다시 스르륵 */
+  {pose:"drowse2", dy:0, jx:0, ms:440},         /*  5 고개 숙이기 + 눈 가늘게 */
+  {pose:"drowse1", dy:0, jx:0, ms:280},         /*  6 또 한 번 버팀 */
+  {pose:"drowse2", dy:0, jx:0, ms:460},         /*  7 그래도 내려가는 고개 */
+  {pose:"drowse3", dy:0, jx:0, ms:560},         /*  8 눈 감김(웃는 눈) + 귀 살짝 접힘 */
+  {pose:"sleep1", dy:0, jx:0, ms:520},          /*  9 잠드는 순간 — 머리 내려앉음 */
+  {pose:"sleep2", dy:0, jx:0, ms:560},          /* 10 수면 호흡 (들이쉬기) */
+  {pose:"sleep3", dy:0, jx:0, ms:520},          /* 11 수면 호흡 (내쉬기) */
+  {pose:"sleep2", dy:0, jx:0, ms:560},          /* 12 한 번 더 */
+  {pose:"sleep3", dy:0, jx:0, ms:500},          /* 13  */
+  {pose:"startle1", dy:0, jx:0, ms:150},        /* 14 화들짝! (노란 놀람선) */
+  {pose:"startle2", dy:-1, jx:0, ms:160},       /* 15 입 크게 벌리고 한 번 더 */
+  {pose:"idle", dy:0, jx:0, ms:260},            /* 16 복귀 */
 ];
 var CLOUD_SEQ_MS=0;
 for(var _cli=0;_cli<CLOUD_IDLE_SEQ.length;_cli++) CLOUD_SEQ_MS+=CLOUD_IDLE_SEQ[_cli].ms;
