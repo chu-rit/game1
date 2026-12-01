@@ -10,7 +10,7 @@ var ED_THEME_OPTIONS={X:["counter","nightstand"],S:["sofa"],T:["table"],B:["bed"
 var ED_THEME_NAMES={counter:"부엌 카운터",nightstand:"협탁",sofa:"소파",table:"식탁",bed:"침대",wardrobe:"선반",rug:"러그"};
 var ED_DEFAULT_THEME=function(){ return {X:"counter",S:"sofa",T:"table",B:"bed",W:"wardrobe","~":"rug"}; };
 var ED_STAGE_KEYS={name:1,theme:1,map:1,start:1,goalPos:1,cats:1,pickups:1,maxTurns:1,hint:1};
-var ED_CAT_KEYS={type:1,x:1,y:1,dir:1,dirs:1,patrol:1};
+var ED_CAT_KEYS={type:1,x:1,y:1,dir:1,dirs:1,patrol:1,behavior:1};
 var ED_PICKUP_KEYS={x:1,y:1,kind:1};
 
 function edErr(msg){ var e=new Error(msg); e.edError=true; return e; }
@@ -110,10 +110,16 @@ function editorNormalize(src){
         }
         nc.patrol=pt;
       }
-      if(nc.type==="B"&&!nc.dirs) throw edErr("교대 감시(B) 고양이 "+(ci+1)+"에 dirs가 필요해요");
-      if(nc.type==="C"&&!nc.patrol) throw edErr("순회(C) 고양이 "+(ci+1)+"에 patrol이 필요해요");
-      if(nc.type!=="B"&&nc.dirs) throw edErr("고양이 "+(ci+1)+"에는 dirs를 쓸 수 없어요");
-      if(nc.type!=="C"&&nc.patrol) throw edErr("고양이 "+(ci+1)+"에는 patrol을 쓸 수 없어요");
+      /* 행동규칙은 품종(type)과 분리 — behavior가 없으면 예전 데이터처럼 타입에서 유도해요 */
+      if(c.behavior!=null){
+        if(c.behavior!=="watch"&&c.behavior!=="alternate"&&c.behavior!=="patrol") throw edErr("고양이 "+(ci+1)+" behavior는 watch/alternate/patrol이어야 해요");
+        nc.behavior=c.behavior;
+      }
+      var bh=nc.behavior||(nc.type==="B"?"alternate":nc.type==="C"?"patrol":"watch");
+      if(bh==="alternate"&&!nc.dirs) throw edErr("교대(alternate) 고양이 "+(ci+1)+"에 dirs가 필요해요");
+      if(bh==="patrol"&&!nc.patrol) throw edErr("순찰(patrol) 고양이 "+(ci+1)+"에 patrol이 필요해요");
+      if(bh!=="alternate"&&nc.dirs) throw edErr("교대가 아닌 고양이 "+(ci+1)+"에는 dirs를 쓸 수 없어요");
+      if(bh!=="patrol"&&nc.patrol) throw edErr("순찰이 아닌 고양이 "+(ci+1)+"에는 patrol을 쓸 수 없어요");
       cats.push(nc);
     }
   }
@@ -163,7 +169,7 @@ function editorOpenDoorsState(stage){
   var grass=(typeof terrainBaseChar==="function"&&terrainBaseChar("grass"))||".";
   for(var y=0;y<N;y++) for(var x=0;x<N;x++){
     var ft=FOREST_TILES[st.grid[y][x]];
-    if(ft&&ft.rule==="door") st.grid[y][x]=grass;
+    if(ft&&(ft.rule==="door"||ft.rule==="sdoor")) st.grid[y][x]=grass;
   }
   return st;
 }
@@ -268,10 +274,11 @@ function editorValidate(draft){
     if(!editorCatTile(draft.theme,chAt(c.x,c.y))) errors.push(tag+"이(가) 고양이가 못 서는 칸에 있어요");
     if(catCell(c.x,c.y,ci)) errors.push(tag+"이(가) 다른 고양이와 겹쳐 있어요");
     if(draft.start&&draft.start[0]===c.x&&draft.start[1]===c.y) errors.push(tag+"이(가) 시작 지점과 겹쳐 있어요");
-    if(c.type==="B"){
+    var bh=c.behavior||(c.type==="B"?"alternate":c.type==="C"?"patrol":"watch");
+    if(bh==="alternate"){
       if(!c.dirs||c.dirs.length!==2) errors.push(tag+"에 방향 2개(dirs)가 필요해요");
     }
-    if(c.type==="C"){
+    if(bh==="patrol"){
       if(!c.patrol||!c.patrol.length){ errors.push(tag+"에 순찰 경로가 없어요"); }
       else{
         /* 고양이가 지점 위에 서 있을 필요는 없어요 — 지점까지 걸어갈 수 있으면 그쪽으로 합류해요.

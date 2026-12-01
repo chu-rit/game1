@@ -398,10 +398,11 @@ var FEAT_DRAW={
   ob_pine_wide2:{s:2.8,a:"span2",im:"ob_pine_hi",l:8},   /* 진짜 가로 2칸 — 칸 x~x+1에 걸쳐 그려요 */
   ob_bush:{s:1.3,a:"bottom"}, ob_scrub:{s:1.25,a:"bottom"}, ob_fern:{s:1.1,a:"bottom"},
   ob_rock:{s:1.15,a:"bottom",l:5}, ob_stone:{s:2.0,a:"block2",im:"ob_stone_hi",l:5}, ob_stump:{s:0.85,a:"bottom",l:5,jx:0},
-  ob_log:{s:1.25,a:"bottom"}, ob_tower:{s:1.4,a:"bottom"},
+  ob_log:{s:1.25,a:"bottom"}, ob_logw:{s:2.0,a:"span2"}, ob_tower:{s:1.4,a:"bottom"},   /* 통나무(2칸)는 칸 x~x+1에 걸쳐 그려요 */
   ob_flower_p:{s:0.9,a:"bottom"}, ob_flower_w:{s:0.9,a:"bottom"}, ob_shroom:{s:0.9,a:"bottom"},
   ob_sapling:{s:0.85,a:"bottom",l:4,jx:0},
-  ob_button:{s:1,a:"bottom",im:"woodbtn",jx:0}, ob_door:{s:1,a:"bottom",im:"wooddoor",jx:0}
+  ob_button:{s:1,a:"bottom",im:"woodbtn",jx:0}, ob_door:{s:1,a:"bottom",im:"wooddoor",jx:0},
+  ob_sbutton:{s:1,a:"bottom",im:"stonebtn",jx:0}, ob_sdoor:{s:1,a:"bottom",im:"stonedoor",jx:0}
 };
 /* 한 칸의 구조물 스프라이트 그리기 — jxExtra는 수풀 흔들림 같은 프레임별 추가 오프셋 */
 function paintFeatureCell(g,st,x,y,jxExtra){
@@ -428,7 +429,7 @@ function paintFeatures(g,st,compact){
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
     var ft=st.grid[y]&&FOREST_TILES[st.grid[y][x]];
     if(!ft||!ft.feat) continue;
-    if(ft.rule==="door") continue;   /* 문은 상태가 바뀌니 drawDynTiles가 그려요 — 버튼은 납작하니 여기서 행 순서대로 굽고, 눌림만 동적으로 덧그려요 */   /* 동적 타일은 drawDynTiles가 상태대로 그려요 */
+    if(ft.rule==="door"||ft.rule==="sdoor") continue;   /* 문은 상태가 바뀌니 drawDynTiles가 그려요 — 버튼은 납작하니 여기서 행 순서대로 굽고, 눌림만 동적으로 덧그려요 */
     /* compact: 에디터용 — 칸 내용이 그대로 보이게 칸 크기로만 그려요 */
     if(compact){
       var cfg=FEAT_DRAW[ft.feat]||{s:1.15,a:"bottom"};
@@ -1142,6 +1143,8 @@ function dynTileKind(st,x,y){
   if(!ft) return null;
   if(ft.rule==="button") return "button";
   if(ft.rule==="door") return "door";
+  if(ft.rule==="sbutton") return "sbutton";
+  if(ft.rule==="sdoor") return "sdoor";
   return null;
 }
 function buttonOccupied(st,x,y){
@@ -1156,6 +1159,21 @@ function drawDynTiles(g,st,phase){
     if(kind==="button"&&phase==="back"&&buttonOccupied(st,x,y)){
       var im=TILEIMG.woodbtn_p;
       if(im&&im.width) g.drawImage(im,x*CELL,y*CELL);
+    }
+    if(kind==="sbutton"&&phase==="back"&&(buttonOccupied(st,x,y)||st.stoneOpen)){
+      var im4=TILEIMG.stonebtn_p;
+      if(im4&&im4.width) g.drawImage(im4,x*CELL,y*CELL);
+    }
+    if(kind==="sdoor"){
+      var sopen=!!st.stoneOpen;
+      if(phase==="back"&&sopen){
+        var im5=TILEIMG.stonedoor_o;
+        if(im5&&im5.width) g.drawImage(im5,x*CELL,y*CELL-DOOR_LIFT);
+      }
+      if(phase==="front"&&!sopen){
+        var im6=TILEIMG.stonedoor;
+        if(im6&&im6.width) g.drawImage(im6,x*CELL,y*CELL-DOOR_LIFT);
+      }
     }
     if(kind==="door"){
       var open=doorOpenAt(st,x,y);
@@ -1462,7 +1480,7 @@ function catIntent(st,cat){
   /* '?'를 띄운 뒤 자리로 돌아가는(return) 고양이도 다음 발걸음을 보여줘요 —
      스턴(freezeT) 턴엔 아직 못 움직이니 궤적을 옅게 그려서 '풀리면 저리 간다'로 읽혀요 */
   if(cat.state==="return"){
-    var tgt=(cat.type==="C"&&cat.patrol)?{x:cat.patrol[nearestPatrolIdx(cat)][0],y:cat.patrol[nearestPatrolIdx(cat)][1]}:cat.home;
+    var tgt=(cat.behavior==="patrol"&&cat.patrol)?{x:cat.patrol[Math.min(cat.pi,cat.patrol.length-1)][0],y:cat.patrol[Math.min(cat.pi,cat.patrol.length-1)][1]}:cat.home;
     var rstp=bfsNext(st,cat,tgt);
     if(rstp) return {dir:dirFromTo(cat,rstp),next:{x:rstp.x,y:rstp.y},frozen:!!cat.freezeT};
     return {dir:cat.dir,next:null,frozen:!!cat.freezeT};
@@ -1481,10 +1499,10 @@ function catIntent(st,cat){
     return {dir:dirFromTo(cat,nf),next:null};
   }
   if(cat.state!=="idle") return null;
-  if(cat.type==="B"&&cat.dirs){
+  if(cat.behavior==="alternate"&&cat.dirs){
     return {dir:(cat.dir===cat.dirs[0])?cat.dirs[1]:cat.dirs[0],next:null};
   }
-  if(cat.type==="C"&&cat.patrol){
+  if(cat.behavior==="patrol"&&cat.patrol){
     var pi=cat.pi, ps=cat.psign;
     var pt={x:cat.patrol[pi][0],y:cat.patrol[pi][1]};
     if(cat.x===pt.x&&cat.y===pt.y){
@@ -1522,7 +1540,7 @@ function drawPatrolTarget(g,st,now){
   var pulse=0.70+0.30*(0.5+0.5*Math.sin(now/300));
   for(var i=0;i<st.cats.length;i++){
     var c=st.cats[i];
-    if(c.type!=="C"||!c.patrol||c.state!=="idle") continue;
+    if(c.behavior!=="patrol"||!c.patrol||c.state!=="idle") continue;
     if(c.pi<0||c.pi>=c.patrol.length) continue;
     var same=true;
     for(var q=1;q<c.patrol.length;q++){ if(c.patrol[q][0]!==c.patrol[0][0]||c.patrol[q][1]!==c.patrol[0][1]){ same=false; break; } }
@@ -1713,19 +1731,19 @@ function nextCatPose(st,cat){
     return {x:cat.x,y:cat.y,dir:dirFromTo(cat,nf),blind:true};
   }
   if(cat.state==="return"){
-    var tgt=(cat.type==="C"&&cat.patrol)?{x:cat.patrol[nearestPatrolIdx(cat)][0],y:cat.patrol[nearestPatrolIdx(cat)][1]}:cat.home;
+    var tgt=(cat.behavior==="patrol"&&cat.patrol)?{x:cat.patrol[Math.min(cat.pi,cat.patrol.length-1)][0],y:cat.patrol[Math.min(cat.pi,cat.patrol.length-1)][1]}:cat.home;
     var stp=bfsNext(st,cat,tgt);
     return stp?{x:stp.x,y:stp.y,dir:dirFromTo(cat,stp)}:{x:cat.x,y:cat.y,dir:cat.dir};
   }
-  if(cat.type==="B"&&cat.dirs){
+  if(cat.behavior==="alternate"&&cat.dirs){
     return {x:cat.x,y:cat.y,dir:(cat.dir===cat.dirs[0])?cat.dirs[1]:cat.dirs[0]};
   }
-  if(cat.type==="C"&&cat.patrol){
+  if(cat.behavior==="patrol"&&cat.patrol){
     var it=catIntent(st,cat);
     if(it&&it.next) return {x:it.next.x,y:it.next.y,dir:it.dir};
     return {x:cat.x,y:cat.y,dir:(it&&it.dir!=null)?it.dir:cat.dir};
   }
-  return {x:cat.x,y:cat.y,dir:cat.dir};                        /* A형 — 자리·방향 고정 */
+  return {x:cat.x,y:cat.y,dir:cat.dir};                        /* 감시 — 자리·방향 고정 */
 }
 function drawNextZones(g,st,now){
   for(var i=0;i<st.cats.length;i++){

@@ -14,8 +14,12 @@ function makeCat(def,id){
          freezeT:0,
          crouch:false,            /* 쿠키(C) 도약 준비 자세 — 들킨 턴에 웅크리고 다음 턴에 뛰어요 */
          lureMem:0,lureTgt:null};
-  if(c.type==="C"){ c.pi=0; c.psign=1; if(def.patrol){ for(var k=0;k<def.patrol.length;k++){ if(def.patrol[k][0]===def.x&&def.patrol[k][1]===def.y){c.pi=k;} } } c.psign=(c.pi===0)?1:-1; }
-  if(c.type==="B"&&c.dirs){ c.dir=c.dirs[0]; }
+  /* 행동규칙은 타입(품종)과 분리 — 없으면 예전 데이터처럼 타입에서 유도해요:
+     감시(watch)=제자리 고정 · 교대(alternate)=두 방향 번갈아 보기 · 순찰(patrol)=지점 왕복.
+     추격 방식(쿠키 도약·치즈 8방향)은 품종 고유라 type 그대로 봐요. */
+  c.behavior=def.behavior||(def.type==="B"?"alternate":def.type==="C"?"patrol":"watch");
+  if(c.behavior==="patrol"){ c.pi=0; c.psign=1; if(def.patrol){ for(var k=0;k<def.patrol.length;k++){ if(def.patrol[k][0]===def.x&&def.patrol[k][1]===def.y){c.pi=k;} } } c.psign=(c.pi===0)?1:-1; }
+  if(c.behavior==="alternate"&&c.dirs){ c.dir=c.dirs[0]; }
   return c;
 }
 function loadStage(idx){
@@ -98,7 +102,7 @@ var SPECIAL={
    hide=사람만 들어가 숨는 수풀(시선 차단, U 타일과 동일·냄새는 스며듦 soft) */
 for(var _ft in FOREST_TILES){
   var _fr=FOREST_TILES[_ft];
-  if(_fr.rule==="decor"||_fr.rule==="button") DECOR[_ft]=1;   /* 버튼은 누구나 밟는 바닥 */
+  if(_fr.rule==="decor"||_fr.rule==="button"||_fr.rule==="sbutton") DECOR[_ft]=1;   /* 버튼은 누구나 밟는 바닥 */
   else if(_fr.rule==="door"){ /* 문은 열림/닫힘이 상태에 따라 달라져요 — doorOpenAt이 동적으로 판정 */ }
   else SPECIAL[_ft]={name:_fr.name, human:_fr.rule==="hide", cat:false,
                      sight:_fr.rule==="solid"||_fr.rule==="hide",
@@ -111,20 +115,22 @@ function specialAt(st,x,y){ return SPECIAL[tileAt(st,x,y)]||null; }
    나무 문(rule:"door")은 맵의 버튼이 전부 동시에 눌려 있을 때만 열려요.
    다만 문 칸에 누가 서 있는 동안은 문이 닫히지 않아요(닫히면 끼이니까) — 열림 유지. */
 function tileRuleAt(st,x,y){ var ft=FOREST_TILES[tileAt(st,x,y)]; return ft?ft.rule:null; }
-function anyButtonPressed(st){
+function anyButtonPressed(st,rule){
+  rule=rule||"button";
   var total=0, pressed={};
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++)
-    if(tileRuleAt(st,x,y)==="button") total++;
+    if(tileRuleAt(st,x,y)===rule) total++;
   if(!total) return false;
   var cnt=0;
   function mark(x,y){
-    if(tileRuleAt(st,x,y)==="button"&&!pressed[x+","+y]){ pressed[x+","+y]=1; cnt++; }
+    if(tileRuleAt(st,x,y)===rule&&!pressed[x+","+y]){ pressed[x+","+y]=1; cnt++; }
   }
   if(st.player) mark(st.player.x,st.player.y);
   for(var i=0;i<st.cats.length;i++) mark(st.cats[i].x,st.cats[i].y);
   return cnt>=total;
 }
 function doorOpenAt(st,x,y){
+  if(tileRuleAt(st,x,y)==="sdoor") return !!st.stoneOpen;
   if(anyButtonPressed(st)) return true;
   if(st.player&&st.player.x===x&&st.player.y===y) return true;
   return !!catAt(st,x,y);
@@ -152,7 +158,7 @@ function isHideTile(st,x,y){
 /* 시선·기척을 막는 칸인가 — 구멍(H)은 막고, 발판(^)은 통과 */
 function isBlocked(st,x,y){
   var ch=tileAt(st,x,y);
-  if(tileRuleAt(st,x,y)==="door") return !doorOpenAt(st,x,y);   /* 닫힌 문은 시선·기척 차단, 열리면 통과 */
+  if(tileRuleAt(st,x,y)==="door"||tileRuleAt(st,x,y)==="sdoor") return !doorOpenAt(st,x,y);   /* 닫힌 문은 시선·기척 차단, 열리면 통과 */
   if(ch==="#") return true;
   if(ch==="W") return true;             /* 장롱(W): 벽처럼 시선·기척을 막아요 */
   var sp=SPECIAL[ch];
@@ -163,7 +169,7 @@ function isBlocked(st,x,y){
 /* 인간(플레이어)이 밟을 수 있는 칸 */
 function humanWalkable(st,x,y){
   var ch=tileAt(st,x,y);
-  if(tileRuleAt(st,x,y)==="door") return doorOpenAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door"||tileRuleAt(st,x,y)==="sdoor") return doorOpenAt(st,x,y);
   if(ch==="#") return false;
   if(ch==="W") return false;             /* 장롱(W): 사람도 지나갈 수 없어요 */
   var sp=SPECIAL[ch];
@@ -174,7 +180,7 @@ function humanWalkable(st,x,y){
 /* 고양이가 밟을 수 있는 칸 (BFS·유인·추격 모두 이 기준) */
 function catWalkable(st,x,y){
   var ch=tileAt(st,x,y);
-  if(tileRuleAt(st,x,y)==="door") return doorOpenAt(st,x,y);
+  if(tileRuleAt(st,x,y)==="door"||tileRuleAt(st,x,y)==="sdoor") return doorOpenAt(st,x,y);
   if(ch==="#") return false;
   if(ch==="W") return false;             /* 장롱(W): 고양이도 지나갈 수 없어요 */
   var sp=SPECIAL[ch];
@@ -243,7 +249,7 @@ var C_JUMP=3;
 function jumpBlocked(st,x,y){
   if(x<0||y<0||x>=COLS||y>=ROWS) return true;       /* 맵 밖 */
   var ch=tileAt(st,x,y);
-  if(tileRuleAt(st,x,y)==="door") return !doorOpenAt(st,x,y);   /* 닫힌 문은 높아서 못 넘어요 */
+  if(tileRuleAt(st,x,y)==="door"||tileRuleAt(st,x,y)==="sdoor") return !doorOpenAt(st,x,y);   /* 닫힌 문은 높아서 못 넘어요 */
   if(ch==="#") return true;
   if(ch==="W") return true;                         /* 장롱 */
   var ft=FOREST_TILES[ch];
@@ -579,7 +585,7 @@ function catStep(st,cat,events){
     else{ cat.dir=dirFromTo(cat,st.player); }   /* 못 움직여도 쫓는 쪽은 바라봐요 */
   }else if(cat.state==="return"){
     var tgt, arrive=null;
-    if(cat.type==="C"){
+    if(cat.behavior==="patrol"&&cat.patrol){
       var ri=cat.pi; if(ri<0||ri>=cat.patrol.length) ri=0;
       tgt={x:cat.patrol[ri][0],y:cat.patrol[ri][1],ni:ri};   /* 중단됐던 원래 목표 지점으로 돌아가요 */
     }
@@ -590,7 +596,7 @@ function catStep(st,cat,events){
     /* 길이 막혔으면 그 턴은 제자리에서 기다립니다(방향도 그대로) */
     else{
       cat.state="idle"; cat.chaseSteps=0;
-      if(cat.type==="C"){
+      if(cat.behavior==="patrol"){
         cat.pi=tgt.ni;   /* psign은 건드리지 않아요 — 왕복 진행 방향이 유지돼요 */
         /* 같은 칸만 도는 제자리 초소라면 처음 지켜보던 방향(home.dir)으로 다시 돌아서요 */
         var stat=true;
@@ -662,8 +668,8 @@ function catStep(st,cat,events){
       }
     }
   }else{ /* idle */
-    if(cat.type==="B"&&cat.dirs){ cat.dir=(cat.dir===cat.dirs[0])?cat.dirs[1]:cat.dirs[0]; }
-    else if(cat.type==="C"&&cat.patrol){
+    if(cat.behavior==="alternate"&&cat.dirs){ cat.dir=(cat.dir===cat.dirs[0])?cat.dirs[1]:cat.dirs[0]; }
+    else if(cat.behavior==="patrol"&&cat.patrol){
       if(cat.pi<0||cat.pi>=cat.patrol.length) cat.pi=0;
       var pt={x:cat.patrol[cat.pi][0],y:cat.patrol[cat.pi][1]};
       if(cat.x===pt.x&&cat.y===pt.y){
@@ -810,6 +816,12 @@ function simStep(st,action,events){
     if(ff.ttl==null) continue;
     ff.ttl--;
     if(ff.ttl<=0){ removeFish(st,ff); events.push({k:"fade",x:ff.x,y:ff.y,kind:ff.kind}); }
+  }
+  /* 돌 버튼 걸쇠 — 나무 버튼처럼 '전부 동시에' 눌린 턴이 한 번이라도 있으면 stoneOpen이 영구로 걸려요.
+     걸리면 돌 문이 열린 채로 고정(나무 문과 달리 다시 닫히지 않아요) */
+  if(!st.stoneOpen&&anyButtonPressed(st,"sbutton")){
+    st.stoneOpen=true;
+    events.push({k:"latch"});
   }
   /* 쫓기는 고양이가 한 마리도 없으면 지구력은 자동 완충 (다음 추격 때 다시 3칸) */
   var stillC=false;

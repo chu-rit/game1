@@ -198,21 +198,21 @@ var LAYER_FEAT=[null,"ob_tree_big","ob_tree","ob_tree_wide","ob_pine","ob_pine_w
 var TERR_NAME={grass:"잔디",dirt:"흙길",floor:"숲바닥",water:"물"};
 var FEAT_NAME={ob_tree_big:"큰나무",ob_tree:"나무(넓)",ob_tree_wide:"나무(2칸)",ob_pine:"침엽수",ob_pine_wide:"큰침엽수",ob_pine_wide2:"침엽수(2칸)",
                ob_bush:"덤불",ob_scrub:"수풀",
-               ob_rock:"바위",ob_stone:"돌(2×2)",ob_log:"통나무",ob_stump:"그루터기",
-               ob_fern:"고사리",ob_tower:"캣타워",ob_flower_p:"보라꽃",ob_flower_w:"흰꽃",ob_shroom:"버섯",ob_sapling:"아기나무",ob_button:"나무 버튼",ob_door:"나무 문"};
+               ob_rock:"바위",ob_stone:"돌(2×2)",ob_log:"통나무",ob_logw:"통나무(2칸)",ob_stump:"그루터기",
+               ob_fern:"고사리",ob_tower:"캣타워",ob_flower_p:"보라꽃",ob_flower_w:"흰꽃",ob_shroom:"버섯",ob_sapling:"아기나무",ob_button:"나무 버튼",ob_sbutton:"돌 버튼",ob_sdoor:"돌 문",ob_door:"나무 문"};
 var FEAT_RULE={ob_tree_big:"solid",ob_tree:"solid",ob_tree_wide:"solid",ob_pine:"solid",ob_pine_wide:"solid",ob_pine_wide2:"solid",
                ob_bush:"hide",ob_scrub:"solid",
-               ob_rock:"solid",ob_stone:"solid",ob_log:"solid",ob_stump:"low",
+               ob_rock:"solid",ob_stone:"solid",ob_log:"solid",ob_logw:"solid",ob_stump:"low",
                ob_fern:"decor",ob_tower:"decor",ob_flower_p:"decor",ob_flower_w:"decor",ob_shroom:"decor",ob_sapling:"solid",
-               ob_button:"button",ob_door:"door"};
+               ob_button:"button",ob_sbutton:"sbutton",ob_sdoor:"sdoor",ob_door:"door"};
 /* 코드 칸(왼쪽 위 앵커)부터 우·하·우하까지 2×2 발자취를 차지하는 구조물 — 이동·시선 모두 막아요 */
 var FEAT_BLOCK2={ob_stone:1};
 /* 코드 칸(왼쪽 앵커)부터 오른쪽 칸까지 가로 2칸 발자취를 차지하는 구조물 */
-var FEAT_SPAN2={ob_tree_wide:1,ob_pine_wide2:1};
+var FEAT_SPAN2={ob_tree_wide:1,ob_pine_wide2:1,ob_logw:1};
 /* 구조물을 레거시 칸에 올릴 때의 기본 지형 — 나무·돌류는 숲바닥, 꽃·캣타워는 잔디 */
 var FEAT_TERR={ob_tree_big:"floor",ob_tree:"floor",ob_tree_wide:"floor",ob_pine:"floor",ob_pine_wide:"floor",ob_pine_wide2:"floor",
                ob_bush:"floor",ob_scrub:"floor",
-               ob_rock:"floor",ob_stone:"floor",ob_log:"floor",ob_stump:"floor",ob_fern:"floor",
+               ob_rock:"floor",ob_stone:"floor",ob_log:"floor",ob_logw:"floor",ob_sbutton:"floor",ob_sdoor:"floor",ob_stump:"floor",ob_fern:"floor",
                ob_shroom:"floor",ob_tower:"grass",ob_flower_p:"grass",ob_flower_w:"grass",ob_sapling:"floor",ob_button:"grass",ob_door:"grass"};
 (function(){
   for(var t=0;t<LAYER_TERR.length;t++)for(var f=0;f<LAYER_FEAT.length;f++){
@@ -231,6 +231,18 @@ var FEAT_TERR={ob_tree_big:"floor",ob_tree:"floor",ob_tree_wide:"floor",ob_pine:
 (function(){
   for(var t2=0;t2<LAYER_TERR.length;t2++){
     FOREST_TILES[String.fromCharCode(0xAC00+162+t2)]={terrain:LAYER_TERR[t2],feat:"ob_door",name:FEAT_NAME.ob_door,rule:"door"};
+  }
+})();
+(function(){
+  for(var t3=0;t3<LAYER_TERR.length;t3++){
+    FOREST_TILES[String.fromCharCode(0xAC00+166+t3)]={terrain:LAYER_TERR[t3],feat:"ob_logw",name:FEAT_NAME.ob_logw,rule:FEAT_RULE.ob_logw,span2:true};
+  }
+})();
+/* 돌 버튼·돌 문 — 한번 조건이 충족돼 열리면 다시 닫히지 않는 영구 개방형 (model.js의 st.stoneOpen 걸쇠 참조) */
+(function(){
+  for(var t4=0;t4<LAYER_TERR.length;t4++){
+    FOREST_TILES[String.fromCharCode(0xAC00+170+t4)]={terrain:LAYER_TERR[t4],feat:"ob_sbutton",name:FEAT_NAME.ob_sbutton,rule:"sbutton"};
+    FOREST_TILES[String.fromCharCode(0xAC00+174+t4)]={terrain:LAYER_TERR[t4],feat:"ob_sdoor",name:FEAT_NAME.ob_sdoor,rule:"sdoor"};
   }
 })();
 
@@ -327,21 +339,21 @@ var STAGES=[
    start:[6,7], goalPos:[3,1], maxTurns:20,
    cats:[{type:"A",x:3,y:6,dir:0},{type:"A",x:6,y:2,dir:3}],
    pickups:[], hint:"" },
- { /* 스테이지 2 숲길 — 숲바닥(221) 공터에 나무·바위·그루터기가 흩어진 맵.
-      흙길(201)이 위쪽 통로와 아래 가로길로 이어져요. */
+   {
    name:"숲길", theme:{},
    map:[[222,221,232,221,221,222,201,221,223],
         [221,221,221,222,224,221,201,227,221],
         [224,221,226,221,222,233,201,221,221],
-        [232,222,221,224,221,225,201,221,221],
+        [232,222,221,224,221,225,201,268,221],
         [221,221,221,222,201,201,201,221,221],
         [222,224,221,221,201,233,201,227,221],
         [227,221,224,221,201,230,201,232,222],
         [201,201,201,201,201,201,201,201,201],
         [230,230,221,230,221,230,221,230,221]],
    start:[1,7], goalPos:[6,1], maxTurns:20,
-   cats:[{type:"A",x:6,y:5,dir:2}],
-   pickups:[{x:2,y:7,kind:"small"}], hint:"" },
+   cats:[{type:"A",x:6,y:5,dir:3}],
+   pickups:[{x:2,y:7,kind:"small"}],
+   hint:"" },
  { name:"연쇄 먹이", theme:{},
    map:[[227,221,221,221,221,221,221,224,221],
         [221,223,201,201,201,201,230,221,234],
@@ -370,10 +382,8 @@ var STAGES=[
    start:[1,7], goalPos:[5,1], maxTurns:20,
    cats:[{type:"A",x:5,y:2,dir:0},{type:"C",x:1,y:5,dir:1,patrol:[[1,5],[7,5]]}],
    pickups:[{x:2,y:7,kind:"big"}] },
-  {
-   /* 스테이지 5 식탁 미로 — 잔디 공터에 교대 감시(B) 3마리와 쿠키(C) 초소·순찰.
-      초콜릿(1턴 대기)과 캣닢(광역 유인)을 배워 쓰는 스테이지. */
-   name:"캣잎 유도", theme:{T:"table","~":"rug"},
+   {
+   name:"캣잎 유도", theme:{"T":"table","~":"rug"},
    map:[[221,221,221,221,221,221,221,221,221],
         [221,221,221,221,221,221,221,221,221],
         [221,221,221,221,221,221,221,221,221],
@@ -388,38 +398,38 @@ var STAGES=[
          {type:"B",x:5,y:5,dir:1,dirs:[1,2]},
          {type:"B",x:5,y:3,dir:1,dirs:[1,2]},
          {type:"C",x:3,y:3,dir:3,patrol:[[3,3],[3,3]]},
-         {type:"C",x:4,y:2,dir:0,patrol:[[4,2],[4,4]]}],
+         {type:"C",x:4,y:2,dir:0,patrol:[[4,2],[4,2]]}],
    pickups:[{x:0,y:8,kind:"choco"},{x:8,y:8,kind:"choco"},{x:8,y:0,kind:"catnip"}],
    hint:"" },
-  {
-   name:"시선차단", theme:{},
+    {
+   name:"시선가리막", theme:{},
    map:[[226,225,225,225,207,221,225,225,226],
-        [225,224,221,224,201,227,221,221,225],
+        [225,221,221,221,201,221,221,221,225],
         [221,221,221,221,201,221,221,221,226],
         [221,221,221,221,201,221,221,221,227],
+        [221,221,221,221,201,221,221,239,225],
+        [221,221,221,221,201,221,221,221,227],
         [221,221,221,221,201,221,221,221,225],
-        [221,221,221,221,201,221,221,239,227],
         [221,221,221,221,201,221,221,221,225],
-        [221,221,221,221,201,221,221,221,225],
-        [221,221,221,221,201,221,221,221,225]],
-   start:[7,8], goalPos:[7,1], maxTurns:30,
-   cats:[{type:"B",x:6,y:5,dir:0,dirs:[0,2]},
-         {type:"B",x:5,y:5,dir:0,dirs:[0,2]},
-         {type:"B",x:4,y:5,dir:0,dirs:[0,2]},
-         {type:"B",x:3,y:5,dir:0,dirs:[0,2]},
-         {type:"B",x:2,y:5,dir:0,dirs:[0,2]},
-         {type:"C",x:2,y:6,dir:2,patrol:[[2,6],[6,6]]},
-         {type:"C",x:6,y:4,dir:2,patrol:[[6,4],[2,4]]}],
-   pickups:[{x:7,y:7,kind:"choco"}],
+        [268,221,268,221,267,221,268,221,225]],
+   start:[7,7], goalPos:[7,1], maxTurns:30,
+   cats:[{type:"B",x:6,y:4,dir:0,dirs:[0,2]},
+         {type:"B",x:5,y:4,dir:0,dirs:[0,2]},
+         {type:"B",x:4,y:4,dir:0,dirs:[0,2]},
+         {type:"B",x:3,y:4,dir:0,dirs:[0,2]},
+         {type:"B",x:2,y:4,dir:0,dirs:[0,2]},
+         {type:"C",x:2,y:5,dir:2,patrol:[[2,5],[6,5]]},
+         {type:"C",x:6,y:3,dir:2,patrol:[[6,3],[2,3]]}],
+   pickups:[{x:7,y:6,kind:"choco"}],
    hint:"" },
-   {
+    {
    name:"버튼 타이밍", theme:{},
    map:[[226,225,225,225,225,225,225,225,226],
-        [225,201,201,201,230,221,221,221,225],
-        [226,201,228,201,230,221,221,221,226],
-        [225,201,233,201,230,221,221,221,226],
-        [226,201,233,201,230,264,210,230,226],
-        [225,201,228,201,221,221,201,221,225],
+        [225,201,201,201,230,221,201,201,225],
+        [226,201,228,201,230,201,201,221,226],
+        [225,201,233,201,230,201,221,221,226],
+        [226,201,233,201,230,263,230,230,226],
+        [225,201,228,201,221,201,201,221,225],
         [226,220,233,201,221,221,201,221,226],
         [225,201,233,201,201,201,201,221,225],
         [226,201,233,230,239,230,239,233,226]],

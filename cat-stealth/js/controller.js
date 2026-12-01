@@ -285,6 +285,7 @@ function beginTurn(action){
     }
   }
   st.inv=next.inv; st.pickups=next.pickups; st.fishes=next.fishes; st.stam=next.stam;
+  st.stoneOpen=next.stoneOpen;   /* 돌 버튼 걸쇠 — 복사본에만 걸리고 실제 상태로 안 넘어오면 문이 영영 안 열려요 */
   for(var i=0;i<st.cats.length;i++){
     var c=st.cats[i], nc=next.cats[i];
     c.x=nc.x; c.y=nc.y; c.dir=nc.dir; c.state=nc.state; c.lure=nc.lure;

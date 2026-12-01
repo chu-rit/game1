@@ -18,7 +18,11 @@ var FEAT_TOOLS=LAYER_FEAT.slice(1);   /* null 제외 — 표시 순서만, 코�
 /* 아기나무(239)를 나무 도구 맨 앞으로 — LAYER_FEAT 순서(=코드)는 그대로 두고 팔레트만 바꿔요 */
 FEAT_TOOLS.splice(FEAT_TOOLS.indexOf("ob_sapling"),1);
 FEAT_TOOLS.unshift("ob_sapling");
-FEAT_TOOLS.push("ob_door");   /* 문은 LAYER_FEAT 밖 수동 조합 — 버튼 옆에 나란히 */
+FEAT_TOOLS.push("ob_door");
+/* 통나무(2칸)도 LAYER_FEAT 밖 수동 조합 — 문 옆에 나란히 */
+FEAT_TOOLS.push("ob_logw");
+FEAT_TOOLS.push("ob_sbutton");
+FEAT_TOOLS.push("ob_sdoor");   /* 문은 LAYER_FEAT 밖 수동 조합 — 버튼 옆에 나란히 */
 /* 원본 시트에서 자른 '그림 타일' — 규칙별 그룹, 한 장짜리 타일이라 칸이 통째로 바뀌어요 */
 var TERRAIN_GROUPS=[
   {n:"그림 · 바닥·장식",  tools:[]},
@@ -110,7 +114,7 @@ function buildGrid(){
   g.addEventListener("click",function(e){
     if(e.detail!==0) return;
     var c=cellFromEvent(e); if(!c) return;
-    if(patrolMode>=0&&sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].type==="C"){
+    if(patrolMode>=0&&sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].behavior==="patrol"){
       setPatrolPoint(patrolMode,c.x,c.y); return;
     }
     if(tool.kind==="terrain"||tool.kind==="ground"||tool.kind==="feat"){ pushUndo(); paintTerrain(c.x,c.y); markDirty(); renderAll(); }
@@ -160,7 +164,7 @@ function renderGrid(){
   var danger=$("edDanger").checked?editorDangerTiles(draft):{};
   /* 선택된 C 고양이의 순찰 A·B 표시 */
   var pnums={};
-  if(sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].type==="C"){
+  if(sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].behavior==="patrol"){
     var pt=draft.cats[sel.i].patrol||[];
     if(pt[0]) pnums[pt[0][1]*N+pt[0][0]]="A";
     if(pt[1]) pnums[pt[1][1]*N+pt[1][0]]="B";
@@ -180,7 +184,7 @@ function renderGrid(){
         var c=draft.cats[ent.i];
         label=catName(c.type);
         var dg=document.createElement("span"); dg.className="dir";
-        dg.textContent=DIR_GLYPH[c.type==="B"&&c.dirs?c.dirs[0]:c.dir]; el.appendChild(dg);
+        dg.textContent=DIR_GLYPH[c.behavior==="alternate"&&c.dirs?c.dirs[0]:c.dir]; el.appendChild(dg);
       }
     }
     var pn=pnums[y*N+x];
@@ -382,7 +386,7 @@ function onCellDown(e){
   if(e.button!==0) return;
   var c=cellFromEvent(e); if(!c) return;
   e.preventDefault();
-  if(patrolMode>=0&&sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].type==="C"){
+  if(patrolMode>=0&&sel&&sel.kind==="cat"&&draft.cats[sel.i]&&draft.cats[sel.i].behavior==="patrol"){
     setPatrolPoint(patrolMode,c.x,c.y); return;
   }
   if(tool.kind==="terrain"||tool.kind==="ground"||tool.kind==="feat"||tool.kind==="set"||tool.kind==="refpaste"){
@@ -443,8 +447,63 @@ function paintSet(x,y){
   var set=TILE_SETS[tool.si]; if(!set) return;
   paintBlockCells(x,y,tileSetCells(set));
 }
-/* 참고 맵에서 복사한 영역 붙여넣기 */
-function paintRefPaste(x,y){ if(tool.cells) paintBlockCells(x,y,tool.cells); }
+/* 참고 맵에서 복사한 영역 붙여넣기 — 타일 다음에 개체(시작·골·고양이·먹이)도 같이 */
+function paintRefPaste(x,y){
+  /* 영역 안의 기존 개체는 먼저 지워요 — 복사한 내용으로 덮어쓰는 게 붙여넣기의 기대 동작 */
+  var rw=0,rh=0;
+  (tool.cells||[]).forEach(function(t){ rw=Math.max(rw,t.dx+1); rh=Math.max(rh,t.dy+1); });
+  var x1=x+rw-1, y1=y+rh-1;
+  function inRect(cx,cy){ return cx>=x&&cx<=x1&&cy>=y&&cy<=y1; }
+  var removed=false;
+  var keepCats=draft.cats.filter(function(c){
+    if(inRect(c.x,c.y)){ removed=true; return false; }
+    return true;
+  });
+  if(keepCats.length!==draft.cats.length){ draft.cats=keepCats; sel=null; }
+  var keepPk=draft.pickups.filter(function(p){
+    if(inRect(p.x,p.y)){ removed=true; return false; }
+    return true;
+  });
+  if(keepPk.length!==draft.pickups.length) draft.pickups=keepPk;
+  if(draft.start&&inRect(draft.start[0],draft.start[1])){ draft.start=null; removed=true; }
+  if(draft.goalPos&&inRect(draft.goalPos[0],draft.goalPos[1])){ draft.goalPos=null; removed=true; }
+  if(removed) status("붙여넣기 영역의 기존 개체를 지웠어요");
+  if(tool.cells) paintBlockCells(x,y,tool.cells);
+  if(!tool.ents||!tool.ents.length) return;
+  var skipped=0, added=0;
+  tool.ents.forEach(function(e){
+    var tx=x+e.dx, ty=y+e.dy;
+    if(tx<0||ty<0||tx>=N||ty>=N){ skipped++; return; }
+    if(entityAt(tx,ty)){ skipped++; return; }   /* 이미 개체가 있는 칸은 건드리지 않아요 */
+    var ch=cellChar(tx,ty);
+    if(e.kind==="start"){
+      if(!editorHumanTile(draft.theme,ch)){ skipped++; return; }
+      draft.start=[tx,ty]; added++;
+    }else if(e.kind==="goal"){
+      if(!editorHumanTile(draft.theme,ch)){ skipped++; return; }
+      draft.goalPos=[tx,ty]; added++;
+    }else if(e.kind==="cat"){
+      if(!editorCatTile(draft.theme,ch)){ skipped++; return; }
+      var cc=JSON.parse(JSON.stringify(e.cat));
+      /* 순찰 지점은 붙여넣기 이동량만큼 같이 밀어요 — 맵 밖으로 나간 지점은 버려요 */
+      var ox=tx-cc.x, oy=ty-cc.y;
+      cc.x=tx; cc.y=ty;
+      if(cc.patrol){
+        cc.patrol=cc.patrol.map(function(pt){ return [pt[0]+ox,pt[1]+oy]; })
+                         .filter(function(pt){ return pt[0]>=0&&pt[0]<N&&pt[1]>=0&&pt[1]<N; });
+        if(!cc.patrol.length) cc.patrol=[[tx,ty]];
+      }
+      draft.cats.push(cc); added++;
+    }else if(e.kind==="pickup"){
+      if(!editorHumanTile(draft.theme,ch)){ skipped++; return; }   /* 먹이도 인간이 설 수 있는 칸만 */
+      var pp=JSON.parse(JSON.stringify(e.pickup));
+      pp.x=tx; pp.y=ty;
+      draft.pickups.push(pp); added++;
+    }
+  });
+  if(added) status("개체 "+added+"개도 같이 붙여넣었어요");
+  if(skipped) status(skipped+"개 개체는 자리가 없거나 맞지 않아 건너뛰었어요");
+}
 /* 여러 칸 스탬프 공통 — 경계 밖·개체 비호환 칸은 건너뛰어요 */
 function paintBlockCells(x,y,cells){
   var skipped=0;
@@ -492,6 +551,7 @@ function initRef(){
     sel.appendChild(o);
   });
   $("edRefLoad").addEventListener("click",function(){ loadRefStage(+sel.value); });
+  sel.addEventListener("change",function(){ loadRefStage(+sel.value); });   /* 드롭다운 바꾸면 바로 불러와요 */
   $("edRefClear").addEventListener("click",function(){
     refDraft=null; refRect=null; refDrag=null;
     cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
@@ -550,7 +610,22 @@ function finishRefDrag(){
   var cells=[];
   for(var y=y0;y<=y1;y++) for(var x=x0;x<=x1;x++)
     cells.push({dx:x-x0,dy:y-y0,ch:refDraft.map[y].charAt(x)});
-  setTool({kind:"refpaste",cells:cells});
+  /* 영역 안의 개체도 같이 — 상대 좌표로 담아요 (고양이는 순찰 지점까지 통째로) */
+  var ents=[];
+  if(refDraft.start&&refDraft.start[0]>=x0&&refDraft.start[0]<=x1&&refDraft.start[1]>=y0&&refDraft.start[1]<=y1)
+    ents.push({kind:"start",dx:refDraft.start[0]-x0,dy:refDraft.start[1]-y0});
+  if(refDraft.goalPos&&refDraft.goalPos[0]>=x0&&refDraft.goalPos[0]<=x1&&refDraft.goalPos[1]>=y0&&refDraft.goalPos[1]<=y1)
+    ents.push({kind:"goal",dx:refDraft.goalPos[0]-x0,dy:refDraft.goalPos[1]-y0});
+  (refDraft.cats||[]).forEach(function(c){
+    if(c.x<x0||c.x>x1||c.y<y0||c.y>y1) return;
+    var cc=JSON.parse(JSON.stringify(c));
+    ents.push({kind:"cat",dx:c.x-x0,dy:c.y-y0,cat:cc});
+  });
+  (refDraft.pickups||[]).forEach(function(p){
+    if(p.x<x0||p.x>x1||p.y<y0||p.y>y1) return;
+    ents.push({kind:"pickup",dx:p.x-x0,dy:p.y-y0,pickup:JSON.parse(JSON.stringify(p))});
+  });
+  setTool({kind:"refpaste",cells:cells,ents:ents,ox0:x0,oy0:y0});
   drawRef();
   status("참고 영역 "+(x1-x0+1)+"×"+(y1-y0+1)+" 선택 — 위 맵을 클릭해 붙여넣어요 (Esc 해제)");
   $("edRefHint").textContent="영역 선택됨 — 위 맵 클릭으로 붙여넣기 · 다시 드래그하면 새로 골라요";
@@ -599,9 +674,9 @@ function applyEntity(x,y){
     var oc2=entityAt(x,y);
     if(oc2){ status(oc2.kind==="cat"?"이미 고양이가 있어요":"다른 개체와 겹칠 수 없어요",true); return; }
     var type=id.charAt(3);
-    var nc={type:type,x:x,y:y,dir:0};
-    if(type==="B"){ nc.dirs=[0,2]; nc.dir=0; }
-    if(type==="C"){ nc.patrol=[[x,y],[x,y]]; }
+    var nc={type:type,x:x,y:y,dir:0,behavior:(type==="B"?"alternate":type==="C"?"patrol":"watch")};
+    if(nc.behavior==="alternate"){ nc.dirs=[0,2]; nc.dir=0; }
+    if(nc.behavior==="patrol"){ nc.patrol=[[x,y],[x,y]]; }
     pushUndo();
     draft.cats.push(nc);
     sel={kind:"cat",i:draft.cats.length-1};
@@ -641,29 +716,51 @@ function renderSelPanel(){
     return;
   }
   var c=draft.cats[sel.i];
-  info.textContent=catName(c.type)+" "+(sel.i+1)+" · ("+c.x+","+c.y+")";
-  { /* A/B/C 모두 초기 방향을 정할 수 있어요 (C는 순찰 이동 전 대기 방향) */
+  var bh=c.behavior||(c.type==="B"?"alternate":c.type==="C"?"patrol":"watch");
+  var BH_NM={watch:"감시",alternate:"교대",patrol:"순찰"};
+  info.textContent=catName(c.type)+" "+(sel.i+1)+" · ("+c.x+","+c.y+") · "+BH_NM[bh];
+  { /* 행동규칙 — 품종과 분리해서 고를 수 있어요. 추격 방식은 품종 고유라 안 바뀌어요 */
+    var d0=document.createElement("div"); d0.className="frow";
+    var l0=document.createElement("label"); l0.textContent="행동";
+    d0.appendChild(l0);
+    var bhSel=document.createElement("select");
+    [["watch","감시 — 제자리에서 한 방향만 봐요"],["alternate","교대 — 두 방향을 번갈아 봐요"],["patrol","순찰 — 두 지점을 왕복해요"]].forEach(function(o){
+      var op=document.createElement("option"); op.value=o[0]; op.textContent=o[1];
+      if(o[0]===bh) op.selected=true;
+      bhSel.appendChild(op);
+    });
+    bhSel.addEventListener("change",function(){
+      pushUndo();
+      var nb=bhSel.value;
+      c.behavior=nb;
+      if(nb==="alternate"){ if(!c.dirs) c.dirs=[c.dir,(c.dir+2)%4]; delete c.patrol; }
+      else if(nb==="patrol"){ if(!c.patrol) c.patrol=[[c.x,c.y],[c.x,c.y]]; delete c.dirs; }
+      else{ delete c.dirs; delete c.patrol; }
+      patrolMode=-1;
+      markDirty(); renderAll();
+    });
+    d0.appendChild(bhSel); body.appendChild(d0);
+  }
+  { /* 모두 초기 방향을 정할 수 있어요 (순찰은 이동 전 대기 방향) */
     var d1=document.createElement("div"); d1.className="frow";
-    var l1=document.createElement("label"); l1.textContent=(c.type==="B"?"방향 1":"방향");
+    var l1=document.createElement("label"); l1.textContent=(bh==="alternate"?"방향 1":"방향");
     d1.appendChild(l1);
-    var row1=dirRow(function(d){ pushUndo(); c.dir=d; if(c.type==="B"&&c.dirs)c.dirs[0]=d; markDirty(); renderAll(); },
-      c.type==="B"?(c.dirs?c.dirs[0]:c.dir):c.dir);
+    var row1=dirRow(function(d){ pushUndo(); c.dir=d; if(bh==="alternate"&&c.dirs)c.dirs[0]=d; markDirty(); renderAll(); },
+      bh==="alternate"?(c.dirs?c.dirs[0]:c.dir):c.dir);
     d1.appendChild(row1); body.appendChild(d1);
   }
-  if(c.type==="A"||c.type==="B"){
-    if(c.type==="B"){
-      var d2=document.createElement("div"); d2.className="frow";
-      var l2=document.createElement("label"); l2.textContent="방향 2";
-      d2.appendChild(l2);
-      d2.appendChild(dirRow(function(d){ pushUndo(); c.dirs[1]=d; markDirty(); renderAll(); },
-        c.dirs?c.dirs[1]:2));
-      body.appendChild(d2);
-      var nt=document.createElement("div"); nt.className="note";
-      nt.textContent="초기 방향은 방향 1이에요. 두 방향을 번갈아 봐요.";
-      body.appendChild(nt);
-    }
+  if(bh==="alternate"){
+    var d2=document.createElement("div"); d2.className="frow";
+    var l2=document.createElement("label"); l2.textContent="방향 2";
+    d2.appendChild(l2);
+    d2.appendChild(dirRow(function(d){ pushUndo(); c.dirs[1]=d; markDirty(); renderAll(); },
+      c.dirs?c.dirs[1]:2));
+    body.appendChild(d2);
+    var nt=document.createElement("div"); nt.className="note";
+    nt.textContent="초기 방향은 방향 1이에요. 두 방향을 번갈아 봐요.";
+    body.appendChild(nt);
   }
-  if(c.type==="C"){
+  if(bh==="patrol"){
     if(!Array.isArray(c.patrol)||c.patrol.length<2) c.patrol=[c.patrol&&c.patrol[0]||[c.x,c.y],c.patrol&&c.patrol[1]||[c.x,c.y]];
     var pr=document.createElement("div"); pr.className="frow";
     var pl=document.createElement("label"); pl.textContent="순찰";
@@ -798,9 +895,9 @@ function stageOut(){
   o.map=draft.map.map(mapRowToCodes);   /* 내보낼 때만 숲 타일을 1xx 숫자 코드로 */
   o.start=draft.start; o.goalPos=draft.goalPos; o.maxTurns=draft.maxTurns;
   o.cats=draft.cats.map(function(c){
-      var n={type:c.type,x:c.x,y:c.y,dir:c.dir};
-      if(c.type==="B") n.dirs=c.dirs.slice();
-      if(c.type==="C") n.patrol=c.patrol.map(function(w){return w.slice();});
+      var n={type:c.type,x:c.x,y:c.y,dir:c.dir,behavior:c.behavior||(c.type==="B"?"alternate":c.type==="C"?"patrol":"watch")};
+      if(n.behavior==="alternate"&&c.dirs) n.dirs=c.dirs.slice();
+      if(n.behavior==="patrol"&&c.patrol) n.patrol=c.patrol.map(function(w){return w.slice();});
       return n;
     });
   o.pickups=draft.pickups.map(function(p){ return {x:p.x,y:p.y,kind:p.kind}; });
@@ -935,7 +1032,13 @@ function doApply(){
   .then(function(r){ return r.json(); })
   .then(function(j){
     btn.disabled=false;
-    if(j.ok) status("스테이지 "+(idx+1)+"을(를) data.js에 덮어썼어요 — 게임 새로고침하면 반영돼요");
+    if(j.ok){
+      /* 파일만 고치면 에디터 메모리의 STAGES는 옛날 그대로라 드롭다운 재불러오기가 옛 데이터를 보여줘요 —
+         메모리도 같은 내용으로 갱신해 둘러보기가 일치하게 */
+      if(window.STAGES&&STAGES[idx]) STAGES[idx]=JSON.parse(JSON.stringify(stageOut()));
+      dirty=false;   /* 파일에 저장됐으니 '저장하지 않은 편집' 아님 — 스테이지 전환 경고가 뜨지 않게 */
+      status("스테이지 "+(idx+1)+"을(를) data.js에 덮어썼어요 — 게임 새로고침하면 반영돼요");
+    }
     else status("저장 실패: "+(j.error||"알 수 없는 오류"),true);
   })
   .catch(function(err){ btn.disabled=false; status("저장 실패 — 서버가 켜져 있는지 확인하세요 ("+err.message+")",true); });
@@ -968,7 +1071,7 @@ function openPlayFrame(){
       $("edPlayErr").textContent="게임을 불러오지 못했어요 — 서버가 켜져 있는지 확인하세요";
     }
   },10000);
-  playIframe.src="index.html#editor-playtest";
+  playIframe.src="index.html?v="+Date.now()+"#editor-playtest";   /* 캐시된 구버전 HTML 재사용 방지 — 매번 새 URL이라 무조건 서버에서 받아요 */
 }
 function closePlaytest(){
   clearTimeout(playTimer);
