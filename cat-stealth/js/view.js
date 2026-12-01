@@ -428,7 +428,7 @@ function paintFeatures(g,st,compact){
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
     var ft=st.grid[y]&&FOREST_TILES[st.grid[y][x]];
     if(!ft||!ft.feat) continue;
-    if(ft.rule==="button"||ft.rule==="door") continue;   /* 동적 타일은 drawDynTiles가 상태대로 그려요 */
+    if(ft.rule==="door") continue;   /* 문은 상태가 바뀌니 drawDynTiles가 그려요 — 버튼은 납작하니 여기서 행 순서대로 굽고, 눌림만 동적으로 덧그려요 */   /* 동적 타일은 drawDynTiles가 상태대로 그려요 */
     /* compact: 에디터용 — 칸 내용이 그대로 보이게 칸 크기로만 그려요 */
     if(compact){
       var cfg=FEAT_DRAW[ft.feat]||{s:1.15,a:"bottom"};
@@ -1153,8 +1153,8 @@ function drawDynTiles(g,st,phase){
   for(var y=0;y<ROWS;y++) for(var x=0;x<COLS;x++){
     var kind=dynTileKind(st,x,y);
     if(!kind) continue;
-    if(kind==="button"&&phase==="back"){
-      var im=TILEIMG[buttonOccupied(st,x,y)?"woodbtn_p":"woodbtn"];
+    if(kind==="button"&&phase==="back"&&buttonOccupied(st,x,y)){
+      var im=TILEIMG.woodbtn_p;
       if(im&&im.width) g.drawImage(im,x*CELL,y*CELL);
     }
     if(kind==="door"){
