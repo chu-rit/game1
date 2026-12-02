@@ -325,6 +325,20 @@ function buildTools(){
     b.addEventListener("click",function(){ setTool({kind:"feat",f:fk}); });
     t.appendChild(b);
   });
+  /* 특수 — 발판(^)은 숲 타일이 아니라 한 글자 레가시 타일이지만, 고양이 발자국 나이테
+     그루터기로 새로 그렸으니 맵에 직접 배치할 수 있게 팔레트에 넣어요.
+     도구는 'terrain' 종류로 칸 문자를 그대로 찍어요(주변 타일·구조물은 그대로). */
+  var lbp=document.createElement("div"); lbp.className="tglabel"; lbp.textContent="특수";
+  t.appendChild(lbp);
+  var bp=document.createElement("button"); bp.className="tool terr"; bp.dataset.tch="^";
+  bp.title="특수 · 발판 — 고양이 발자국 나이테 그루터기 · 코드 ^";
+  var cvp=document.createElement("canvas"); cvp.width=48; cvp.height=48;
+  paintToolIcon(cvp,"^",null); toolIcons.push({cv:cvp,terrainCh:"^",entityId:null});
+  bp.appendChild(cvp);
+  var cdp=document.createElement("span"); cdp.className="tcode"; cdp.textContent="^";
+  bp.appendChild(cdp);
+  bp.addEventListener("click",function(){ setTool({kind:"terrain",ch:"^"}); });
+  t.appendChild(bp);
   var e=$("edEntityTools"); e.textContent="";
   ENTITY_TOOLS.forEach(function(tt){
     var b=document.createElement("button"); b.className="tool"; b.dataset.tid=tt.id;

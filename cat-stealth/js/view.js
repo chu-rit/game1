@@ -491,6 +491,9 @@ function seamMaskInto(sg,w,h,horiz){
 }
 function forestSheetPos(spr){ var m=/^f_(\d+)_(\d+)$/.exec(spr||""); return m?{x:+m[1],y:+m[2]}:null; }
 function seamTileInfo(st,ch,forest){
+  /* 발판(^)은 밑에 잔디가 깔리고 그 위에 그루터기 그림이 통째로 올라가는 칸이라
+     이음새 디더를 걸지 않아요 — 걸면 이웃 잔디 띠가 그루터기 가장자리를 덮어 버려요. */
+  if(ch==="^") return null;
   var ft=FOREST_TILES[ch];
   if(ft) return ft.spr?{spr:ft.spr,rule:ft.rule}:null;   /* 2레이어 타일은 지형 전이가 처리 */
   /* 숲 스테이지에서 ^·H·U 같은 특수 칸 밑에는 잔디 타일(f_4_4)이 깔려요 —
@@ -1107,18 +1110,33 @@ function drawBushFront(g,st){
   g.drawImage(im,0,sy,im.width,sh,x0,dy,im.width,sh);
 }
 
-/* 발판(^) 상판의 화면 y — 스프라이트는 아래 맞춤이라 위에서 약 8px 지점이 고양이가 서는 면.
-   벡터 대체 그림(낮은 우드 단차)이면 상판이 칸 위에서 약 9px 지점이에요. */
+/* 발판(^) 상판의 화면 y — 고화질 그루터기 스프라이트를 한 칸(40×40)에 꽉 맞춰 그리므로
+   고양이가 서는 상판 앞쪽은 칸 위에서 절반(PERCH_TOP_RATIO) 지점이에요.
+   그림이 아직 안 실렸으면 예전 벡터 대체 그림 기준(9px)으로 둡니다. */
+var PERCH_TOP_RATIO=0.5;
 function perchTopPx(x,y){
   var im=TILEIMG.perch;
-  if(im&&im.height) return y*CELL+CELL-im.height+8;
+  if(im&&im.height) return y*CELL+Math.round(CELL*PERCH_TOP_RATIO);
   return y*CELL+9;
 }
 
-/* 특수 타일 스프라이트 — 바닥 판은 칸 바닥에 붙고, 오브젝트는 위 칸으로 살짝 솟아요 */
+/* 특수 타일 스프라이트 — 바닥 판은 칸 바닥에 붙고, 오브젝트는 위 칸으로 살짝 솟아요.
+   발판(^)은 120×120 고화질 그림이라 정확히 한 칸(CELL×CELL)으로 축소해 그려요 —
+   그냥 원본 크기로 그리면 세 칸을 덮고, 최근접 축소로 그리면 나이테·발자국이 뭉개져요.
+   그래서 이 타일만 스무딩을 켜서 면적 평균으로 줄입니다(주변 40×40 타일은 그대로). */
 function spriteTileAt(g,key,x,y){
   var im=TILEIMG[key];
   if(!im||!im.width) return false;
+  if(key==="perch"){
+    var w=CELL, h=CELL, dx=x*CELL, dy=y*CELL+CELL-h;
+    var sm=g.imageSmoothingEnabled;
+    g.imageSmoothingEnabled=true;
+    if("imageSmoothingQuality" in g) g.imageSmoothingQuality="high";
+    g.drawImage(im,0,0,im.width,im.height,dx,dy,w,h);
+    if("imageSmoothingQuality" in g) g.imageSmoothingQuality="low";
+    g.imageSmoothingEnabled=sm;
+    return true;
+  }
   g.drawImage(im,x*CELL,y*CELL+CELL-im.height);
   return true;
 }
